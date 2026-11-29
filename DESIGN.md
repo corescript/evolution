@@ -8,6 +8,8 @@ CoreScript is a dialect of TypeScript. Its surface is TypeScript's wherever Type
 
 Several additions come from TC39 proposals at Stage 1 or 2. Those designs are still moving, so the syntax here is a sketch, and whatever CoreScript adopts becomes its own design from that day.
 
+In standard-library signatures and documentation examples, type parameters name their roles (`Success`, `Failure`) and functions name their operations (`parseCart`).
+
 ## One dialect, one rule
 
 Every difference from TypeScript obeys a single rule:
@@ -124,7 +126,7 @@ A `do { }` expression evaluates to its last expression, so a `match` arm can hol
 
 ## Extensions
 
-A native `extension` adds methods to an existing type, as in Swift. The methods use ordinary dot syntax and are available on subtypes wherever the extension is in scope. For example, `updates.take(1).map(f)` can call a `Stream` extension first and an `Effect` extension second. The compiler resolves both calls without mutating a JavaScript prototype. Method chaining needs no pipeline operator.
+A native `extension` adds methods to an existing type, as in Swift. The methods use ordinary dot syntax and are available on subtypes wherever the extension is in scope. For example, `updates.take(1).map(reportCompletion)` calls a `Stream` extension first and an `Effect` extension second. The compiler resolves both calls without mutating a JavaScript prototype. Method chaining needs no pipeline operator.
 
 ## Protocols
 
@@ -150,8 +152,8 @@ struct Money implements Ordered {
   }
 }
 
-function max<T extends Ordered>(a: T, b: T): T {
-  return a.lessThan(b) ? b : a
+function max<OrderedValue extends Ordered>(left: OrderedValue, right: OrderedValue): OrderedValue {
+  return left.lessThan(right) ? right : left
 }
 ```
 
@@ -168,7 +170,7 @@ We expect the guarantees the compiler already tracks about values to become prot
 TypeScript's `as` is an unchecked assertion. `value as User` compiles whether or not the value is a `User`, and nothing happens at run time. CoreScript splits the operator in three, parallel to Swift's and to the `try` family.
 
 - `as` keeps TypeScript's meaning wherever that meaning is safe. Every downcast that tsc accepts becomes a compile error that points at the two checked forms.
-- `as?` checks at run time and evaluates to `T | undefined`.
+- `as?` checks at run time. For example, `value as? User` evaluates to `User | undefined`.
 - `as!` checks at run time and traps if the check fails.
 
 The target of a checked cast has to be something the runtime can test, so function types and bare type parameters are rejected. The target of `as?` cannot include `undefined`, since failure would then be indistinguishable from success. `as const` and `satisfies` are unchanged. Both new spellings are errors in TypeScript today, so no existing program changes meaning.
@@ -177,7 +179,7 @@ A trap is a bug in the program, and it sits deliberately outside the error syste
 
 ## Effect clauses
 
-Three clauses state what a function's body can do: `throws(E)`, `uses(C)`, and `isolated(A)`. [VISION.md](VISION.md#effect-metadata) describes them and what the system does with them. They are inferred for every definition, and they are required and checked on exports. A call that can throw is marked with `try`, `try?`, or `try!`, parallel to the three casts.
+Three clauses state what a function's body can do: `throws(Failure)`, `uses(Capability)`, and `isolated(Actor)`. [VISION.md](VISION.md#effect-metadata) describes them and what the system does with them. They are inferred for every definition, and they are required and checked on exports. A call that can throw is marked with `try`, `try?`, or `try!`, parallel to the three casts.
 
 [Proposal 0001](proposals/0001-work-and-outcomes.md) puts asynchronous failures on the promise and reserves `throws` for a call that can fail before returning. It also specifies `try yield` for running fallible work and `for try await` for consuming a fallible stream.
 
@@ -220,13 +222,13 @@ Effect metadata tells the compiler which code is safe to run at build time. Any 
 
 Decorators are the same mechanism applied to a declaration. CoreScript keeps the TC39 decorator syntax and semantics with two restrictions: the decorator expression must resolve statically to a known definition, and running it must stay within what compile-time code may do. The function a decorator returns may use capabilities, and those are added to the decorated member's `uses` clause.
 
-Applying a decorator is a typed function call, so the decorated member takes the type of the call's result. TypeScript does not allow this today, and it is useful: a decorator can turn `T | undefined` into `T` because of a check it performs.
+Applying a decorator is a typed function call, so the decorated member takes the type of the call's result. TypeScript does not allow this today, and it is useful: a decorator can turn `ReturnValue | undefined` into `ReturnValue` because of a check it performs.
 
 ```ts
-function nonNull<A extends unknown[], R>(
-  method: (...args: A) => R | undefined,
+function nonNull<Arguments extends unknown[], ReturnValue>(
+  method: (...args: Arguments) => ReturnValue | undefined,
   context: ClassMethodDecoratorContext,
-): (...args: A) => R {
+): (...args: Arguments) => ReturnValue {
   return (...args) => method(...args)!
 }
 ```
@@ -311,7 +313,7 @@ Enum payloads:
 - Are a payload's fields named, positional, or either? We lean toward a case declared like a parameter list, constructed like a call, and matched by position, with the names becoming labels on other platforms as parameter names do.
 - May an enum declare methods, getters, and statics, as a struct can? We lean toward yes.
 - May one enum mix cases that carry payloads with cases that have numeric or string values? We lean toward no.
-- May an enum be generic, as in `Option<T>`, and recursive? We lean toward yes to both, with the compiler boxing a recursive payload.
+- May an enum be generic, as in `Option<Wrapped>`, and recursive? We lean toward yes to both, with the compiler boxing a recursive payload.
 
 Deriving decorators:
 

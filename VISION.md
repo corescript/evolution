@@ -93,15 +93,15 @@ export async function loadCart(id: CartId): Promise<Cart, NotFound | NetworkErro
 
 | Clause | Says | Propagates through | Discharged by |
 | --- | --- | --- | --- |
-| `throws(E)` | the call may fail with error `E` | a call marked `try` | `catch` |
-| `uses(C)` | the call needs capability `C` | any call | a scoped handler |
-| `isolated(A)` | the call must run in actor `A`'s domain | a synchronous call | `await` from another domain |
+| `throws(Failure)` | the call may throw an error of type `Failure` | a call marked `try` | `catch` |
+| `uses(Capability)` | the call needs the named capability | any call | a scoped handler |
+| `isolated(Actor)` | the call must run in the named actor's domain | a synchronous call | `await` from another domain |
 
 ### Failure
 
-A call that can throw must be marked, in one of three forms: `try f()` propagates the error, `try? f()` evaluates to `T | undefined`, and `try! f()` traps. The marker is required for two reasons. A stored codebase has one spelling per meaning. And a required marker makes a contract change loud: when a function starts throwing, its callers stop compiling and land on the list of things to update. With every throwing call marked and every `throws` clause known, `catch (e)` binds a real type where TypeScript gives `unknown`: the union of what the guarded block can throw.
+A call that can throw must be marked, in one of three forms: `try parseCart(body)` propagates the error, `try? parseCart(body)` evaluates to `Cart | undefined`, and `try! parseCart(body)` traps on failure. The marker is required for two reasons. A stored codebase has one spelling per meaning. And a required marker makes a contract change loud: when a function starts throwing, its callers stop compiling and land on the list of things to update. With every throwing call marked and every `throws` clause known, `catch (error)` binds a real type where TypeScript gives `unknown`: the union of what the guarded block can throw.
 
-In [proposal 0001](proposals/0001-work-and-outcomes.md), `throws(E)` describes synchronous failure. An `async` function returns its failures in `Promise<T, E>`, even if it throws before its first `await`. Calling it gives the caller the promise; `try await` marks the point that observes rejection.
+In [proposal 0001](proposals/0001-work-and-outcomes.md), `throws(Failure)` describes synchronous failure. An `async` function returns its failures in `Promise<Success, Failure>`, even if it throws before its first `await`. Calling it gives the caller the promise; `try await` marks the point that observes rejection.
 
 ### Capabilities
 

@@ -13,35 +13,35 @@ A todo importer needs to keep every invalid row so the user can correct it. A sa
 | `Exit<Success, Failure>` | The terminal outcome of one run, after cleanup | Match success or inspect its cause |
 | `Cause<Failure>` | The reason a run ended unsuccessfully | Distinguish expected failure, defect, and interruption |
 
-In signatures below, `A` stands for success (the element type for a stream), `E` for expected failure, and `R` for the set of services the caller must supply. `never` denotes an empty set of possible failures or required services. This proposal uses CoreScript's existing `try`, `throw`, `catch`, `await`, and `yield` vocabulary. It adds no `effect` block.
+`Success` is the value an operation produces, or the element type of a stream. `Failure` is the type of an expected failure. `Services` names the services the caller must supply. `never` denotes an empty set of possible failures or required services. This proposal uses CoreScript's existing `try`, `throw`, `catch`, `await`, and `yield` vocabulary. It adds no `effect` block.
 
 ## Result and the payload rule
 
 ```ts
-enum Result<A, E> {
-  Success(value: A),
-  Failure(error: E),
+enum Result<Success, Failure> {
+  Success(value: Success),
+  Failure(error: Failure),
 }
 ```
 
-`Result` is an ordinary generic payload enum. `E` can be any data, including a list of invalid fields. Constructing, returning, or matching a `Failure` has no `throws` effect. When `E` is a checked throwable type, `result.get(): A throws(E)` returns the success payload or throws the failure payload. For `Result<A, never>`, `.get()` needs no `try`. There is no implicit extraction by `try result`, `await`, or `yield`.
+`Result` is an ordinary generic payload enum. `Failure` can be any data, including a list of invalid fields. Constructing, returning, or matching a `Failure` has no `throws` effect. When `Failure` is a checked throwable type, `result.get(): Success throws(Failure)` returns the success payload or throws the failure payload. For `Result<Success, never>`, `.get()` needs no `try`. There is no implicit extraction by `try result`, `await`, or `yield`.
 
-For every payload enum, derive value equality, hashing, transfer between actors, and serialization **independently**. A concrete enum type has each guarantee only when the payload types of every possible case have that guarantee. Check after substituting generic arguments, recursively; an uninhabited case imposes no requirement. Equality compares the case and its payloads, and hashing uses the same fields. Generic code needs evidence for the operation it uses. It cannot compare two `Result<A, E>` values by content merely because their outer type is `Result`.
+For every payload enum, derive value equality, hashing, transfer between actors, and serialization **independently**. A concrete enum type has each guarantee only when the payload types of every possible case have that guarantee. Check after substituting generic arguments, recursively; an uninhabited case imposes no requirement. Equality compares the case and its payloads, and hashing uses the same fields. Generic code needs evidence for the operation it uses. It cannot compare two `Result<Success, Failure>` values by content merely because their outer type is `Result`.
 
 For example, `Result<int, string>` admits value equality and can cross actors. `Result<FileHandle, string>` can be matched locally, but a mutable handle prevents that type from crossing actors, even if one particular instance is a `Failure`. An actor reference may cross actors but prevents serialization. Wrapping a mutable object in a user-defined enum also cannot make it admissible in a deeply immutable record or tuple. These rules apply equally to `Exit` and `Cause`.
 
 ## Checked failure at the point of use
 
-| Operation | `E` provably `never` | `E` possibly inhabited |
+| Operation | `Failure` provably `never` | `Failure` possibly inhabited |
 | --- | --- | --- |
-| Synchronous call declared `throws(E)` | `f()` | `try f()` |
+| Synchronous call declared `throws(Failure)` | `parseTitle(raw)` | `try parseTitle(raw)` |
 | Observe a promise | `await pending` | `try await pending` |
 | Run an effect, including a stream as an effect | `yield work` | `try yield work` |
-| Consume a stream element by element | `for await (const x of source)` | `for try await (const x of source)` |
+| Consume a stream element by element | `for await (const element of source)` | `for try await (const element of source)` |
 
-A generic `E` counts as possibly inhabited unless the checker can prove otherwise. The marker is required even inside a `try` statement. It covers the indicated operation: a factory that can throw *before* producing its promise, effect, or stream still needs its own call-site marker. The existing expression forms `try?` and `try!` convert an expected failure to `undefined` or a trap, respectively. A loop has no result to unwrap; handle a fallible loop with `for try await` and a surrounding handler or propagate its failures.
+A generic `Failure` counts as possibly inhabited unless the checker can prove otherwise. The marker is required even inside a `try` statement. It covers the indicated operation: a factory that can throw *before* producing its promise, effect, or stream still needs its own call-site marker. The existing expression forms `try?` and `try!` convert an expected failure to `undefined` or a trap, respectively. A loop has no result to unwrap; handle a fallible loop with `for try await` and a surrounding handler or propagate its failures.
 
-CoreScript's [rule for `throw`](../DESIGN.md#one-dialect-one-rule) also bounds the checked failure channel of authored promises, effects, and streams: `E` must be an `Error` subtype, a union of such types, or `never`. A nonthrowable failure payload can still travel as data in `Result`. The examples use nominal application errors derived from `ExpectedError`, an `Error` subclass. An explicit checked `throw` contributes its operand's type to the escaping failures. A trap, runtime interruption, or unmapped foreign exception has a distinct origin; it cannot enter the checked channel just because its object matches an error class. `E = never` rules out only expected failure.
+CoreScript's [rule for `throw`](../DESIGN.md#one-dialect-one-rule) also bounds the checked failure channel of authored promises, effects, and streams: `Failure` must be an `Error` subtype, a union of such types, or `never`. A nonthrowable failure payload can still travel as data in `Result`. The examples use nominal application errors derived from `ExpectedError`, an `Error` subclass. An explicit checked `throw` contributes its operand's type to the escaping failures. A trap, runtime interruption, or unmapped foreign exception has a distinct origin; it cannot enter the checked channel just because its object matches an error class. `Failure = never` rules out only expected failure.
 
 ```ts
 function submitDraft(title: string): Effect<SubmitResult, StoreError, Todos> {
@@ -72,11 +72,11 @@ export async function loadTitle(reader: TodoReader, id: TodoId): Promise<string,
 }
 ```
 
-The checker infers `E` from escaping checked throws, `try await`, and adoption of other promises. An async `return reader.find(id)` carries the returned promise's possible rejection even without an `await`; a lexical catch around that `return` cannot intercept a later rejection. `return try await reader.find(id)` observes it inside the handler region. For construction, include typed `reject(error)`, checked throws escaping the executor, and rejections adopted by `resolve(otherPromise)`. A promise chain likewise carries unhandled rejection and failures introduced by its callbacks.
+The checker infers `Failure` from escaping checked throws, `try await`, and adoption of other promises. An async `return reader.find(id)` carries the returned promise's possible rejection even without an `await`; a lexical catch around that `return` cannot intercept a later rejection. `return try await reader.find(id)` observes it inside the handler region. For construction, include typed `reject(error)`, checked throws escaping the executor, and rejections adopted by `resolve(otherPromise)`. A promise chain likewise carries unhandled rejection and failures introduced by its callbacks.
 
-An authored async export spells both type arguments, including `Promise<A, never>` for a promise with no expected failures. It has no separate `throws(E)`: even a throw before the first `await` rejects the promise. A synchronous factory may still declare `openRequest(): Promise<Response, NetworkError> throws(InvalidConfig)`. `const pending = try openRequest()` and `const response = try await pending` mark two different failure sites.
+An authored async export spells both type arguments, including `Promise<Success, never>` for a promise with no expected failures. It has no separate `throws(Failure)`: even a throw before the first `await` rejects the promise. A synchronous factory may still declare `openRequest(): Promise<Response, NetworkError> throws(InvalidConfig)`. `const pending = try openRequest()` and `const response = try await pending` mark two different failure sites.
 
-An imported TypeScript `Promise<T>` has an `unknown` rejection reason. A checked adapter or API note must classify expected rejections before the promise is used with a narrower failure contract; an unclassified rejection remains a foreign defect. Never infer `never` from the missing parameter. Native JS `.catch()` still sees *any* rejection and its argument is `unknown` at that boundary.
+An imported TypeScript `Promise<Success>` has an `unknown` rejection reason. A checked adapter or API note must classify expected rejections before the promise is used with a narrower failure contract; an unclassified rejection remains a foreign defect. Never infer `never` from the missing parameter. Native JS `.catch()` still sees *any* rejection and its argument is `unknown` at that boundary.
 
 ## Effect: one result per run
 
@@ -94,15 +94,15 @@ function addTodo(raw: string): Effect<Todo, EmptyTitle | DuplicateTitle | StoreE
 
 In this example, `validateTitle` returns `Result<string, EmptyTitle>`. `Todos` denotes an infallible service lookup whose result is the store and whose requirement is `Todos`. `insert` can fail with `DuplicateTitle | StoreError`. The caller can build `addTodo(raw)` before supplying the store.
 
-The checker recognizes the resolved standard constructor, including through an import alias. Only its generator body gets the driver contract. At each `yield child`, the driver executes that child in the current execution, sharing services, isolation, interruption, and cleanup ownership. Success resumes the expression with that child's `A`. Expected failure takes the exceptional edge *at that yield*, so a surrounding typed `catch` works. The checker infers each yield separately, unions child requirements and unhandled failures, and checks the resulting contract against any enclosing return annotation. An annotation cannot hide a new requirement. `return value` supplies the success result as written; returning a child effect does not execute or flatten it.
+The checker recognizes the resolved standard constructor, including through an import alias. Only its generator body gets the driver contract. At each `yield child`, the driver executes that child in the current execution, sharing services, isolation, interruption, and cleanup ownership. On success, the expression produces a value of the child's `Success` type. Expected failure takes the exceptional edge *at that yield*, so a surrounding typed `catch` works. The checker infers each yield separately, unions child requirements and unhandled failures, and checks the resulting contract against any enclosing return annotation. An annotation cannot hide a new requirement. `return value` supplies the success result as written; returning a child effect does not execute or flatten it.
 
-Ordinary and nested generators retain ordinary `yield` and `yield*` delegation. A cold effect has no implicit iterator for `yield*`, no `then`, and no implicit run on `await`. Discarding a cold effect as an expression statement is a diagnostic: no work was performed. An explicit host runner bridges to a promise, for example `Effect.runPromise(work): Promise<A, E>` when `R` is `never`. Sequencing a child never starts another root run.
+Ordinary and nested generators retain ordinary `yield` and `yield*` delegation. A cold effect has no implicit iterator for `yield*`, no `then`, and no implicit run on `await`. Discarding a cold effect as an expression statement is a diagnostic: no work was performed. An explicit host runner bridges to a promise, for example `Effect.runPromise(work): Promise<Success, Failure>` when `Services` is `never`. Sequencing a child never starts another root run.
 
-Providing a service removes that requirement from `R`. The compiler still records capabilities used by the implementation when the work runs: supplying a live store can close `Todos` while leaving database access visible in review. Capturing actor-isolated state also restricts where the work can run. `R = never` proves neither purity nor permission to move the closure to another actor.
+Providing a service removes that requirement from `Services`. The compiler still records capabilities used by the implementation when the work runs: supplying a live store can close `Todos` while leaving database access visible in review. Capturing actor-isolated state also restricts where the work can run. `Services = never` proves neither purity nor permission to move the closure to another actor.
 
 ## Stream: elements during iteration, `void` on completion
 
-The proposed subtype relation is `Stream<A, E, R> <: Effect<void, E, R>`. A stream emits an `A` for each successful pull. Its single effect result means that consumption completed normally. This works for an empty stream and needs constant consumer memory even for an unbounded source. Taking the first element implicitly would skip later work and failures; collecting every element implicitly could exhaust memory.
+The proposed subtype relation is `Stream<Success, Failure, Services> <: Effect<void, Failure, Services>`. Each pull that yields an element produces a value of type `Success`. The single effect result means that consumption completed normally. This works for an empty stream and needs constant consumer memory even for an unbounded source. Taking the first element implicitly would skip later work and failures; collecting every element implicitly could exhaust memory.
 
 ```ts
 function consume(updates: Stream<Todo, StoreError, Todos>): Effect<void, StoreError, Todos> {
@@ -123,11 +123,11 @@ function drain(updates: Stream<Todo, StoreError, Todos>): Effect<void, StoreErro
 
 `drain` pulls to normal end, propagating failures and discarding each element. A stream that never ends keeps the yield suspended until failure or interruption. Upcasting `updates` to `Effect<void, StoreError, Todos>` changes none of this behavior.
 
-Every [native `extension`](../DESIGN.md#extensions) on `Effect` is available on `Stream` under the same constraints, with `Success = void`. An Effect `.map(f)` calls `f` once on successful completion. To apply `f` to each emission, use the Stream extension `.mapElements(f)`. `.take(n)` returns a stream that ends after at most `n` elements and closes upstream. Neither operation starts consumption.
+Every [native `extension`](../DESIGN.md#extensions) on `Effect` is available on `Stream` under the same constraints, with `Success = void`. On a stream of todos, `.map(reportCompletion)` calls `reportCompletion` once on successful completion. `.mapElements(formatTitle)` instead calls `formatTitle` for each todo. `.take(count)` returns a stream that ends after at most `count` elements and closes upstream. Building any of these descriptions leaves the source unopened.
 
 ```ts
 extension Effect {
-  replacingSuccess<B>(value: B): Effect<B, Failure, Services> {
+  replacingSuccess<Replacement>(value: Replacement): Effect<Replacement, Failure, Services> {
     return this.map(() => value)
   }
 }
@@ -138,9 +138,9 @@ const firstThree: Effect<string, StoreError, Todos> =
 
 `take` resolves on `Stream`; `replacingSuccess` resolves on its `Effect` supertype. The result is one `"finished"` even if the stream ends empty, and a `StoreError` still propagates. Dot calls compose the two extensions without a pipe operator or an implicit conversion.
 
-A stream describes a source; each consumption opens a fresh cursor. A JS `AsyncIterator` is that *cursor*. On JS a closed stream (`R = never`) exposes `[Symbol.asyncIterator]()` and can be consumed by ordinary JS `for await...of`. A factory of async iterables can back a stream; it must be able to open a cursor per consumption. A single already-open iterator does not promise replay, and opening a fresh cursor does not promise identical elements from a live store.
+A stream describes a source; each consumption opens a fresh cursor. A JS `AsyncIterator` is that *cursor*. On JS a closed stream (`Services = never`) exposes `[Symbol.asyncIterator]()` and can be consumed by ordinary JS `for await...of`. A factory of async iterables can back a stream; it must be able to open a cursor per consumption. A single already-open iterator does not promise replay, and opening a fresh cursor does not promise identical elements from a live store.
 
-`for await` and `for try await` use the same pull protocol. The extra `try` declares checked failure when acquiring, pulling, or closing the stream. In an Effect generator the loop is a contextual suspension point: charge `R` to the enclosing effect and drive pulls in its current execution, without making the generator `async`. In an ordinary async function, or before exposing the stream to JS, all services must already be supplied. A synchronous function with no such driver cannot suspend to consume a stream.
+`for await` and `for try await` use the same pull protocol. The extra `try` declares checked failure when acquiring, pulling, or closing the stream. In an Effect generator the loop is a contextual suspension point: the enclosing effect inherits the stream's `Services` and drives pulls in its current execution, without making the generator `async`. In an ordinary async function, or before exposing the stream to JS, all services must already be supplied. A synchronous function with no such driver cannot suspend to consume a stream.
 
 For either spelling the lowering follows [`for await...of`](https://tc39.es/ecma262/multipage/ecmascript-language-statements-and-declarations.html#sec-runtime-semantics-forin-div-ofbodyevaluation-lhs-stmt-iteratorrecord-iterationkind-lhskind-labelset):
 
@@ -154,26 +154,26 @@ Thus a loop may process several elements before an expected failure reaches its 
 ## Exit and Cause: observing termination
 
 ```ts
-enum Exit<A, E> {
-  Success(value: A),
-  Failure(cause: Cause<E>),
+enum Exit<Success, Failure> {
+  Success(value: Success),
+  Failure(cause: Cause<Failure>),
 }
 
-enum Cause<E> {
-  Fail(error: E),
+enum Cause<Failure> {
+  Fail(error: Failure),
   Die(defect: unknown),
   Interrupted,
 }
 ```
 
-An `Exit` describes a run whose cleanup has finished. `Cause.Fail(error)` carries the same expected error a `try yield` would propagate. `Die` records a trap or foreign defect; `Interrupted` records that the owner stopped the work. Neither case widens `E`. A supervisor can therefore observe `Exit.Failure(Cause.Interrupted)` even for `Effect<void, never, never>`. Reading an exit does not rerun the work.
+An `Exit` describes a run whose cleanup has finished. `Cause.Fail(error)` carries the same expected error a `try yield` would propagate. `Die` records a trap or foreign defect; `Interrupted` records that the owner stopped the work. Neither case widens `Failure`. A supervisor can therefore observe `Exit.Failure(Cause.Interrupted)` even for `Effect<void, never, never>`. Reading an exit does not rerun the work.
 
 Two operations expose the difference to callers:
 
 | Operation | Signature | Observation |
 | --- | --- | --- |
-| `Effect.result` | `Effect<A, E, R> → Effect<Result<A, E>, never, R>` | Converts only expected failure to data; defect and interruption still terminate the run. |
-| `Effect.runPromiseExit` | `Effect<A, E, never> → Promise<Exit<A, E>, never>` | Starts one owned run and reports its terminal outcome, including defect or interruption, to the observer. |
+| `Effect.result` | `Effect<Success, Failure, Services> → Effect<Result<Success, Failure>, never, Services>` | Converts only expected failure to data; defect and interruption still terminate the run. |
+| `Effect.runPromiseExit` | `Effect<Success, Failure, never> → Promise<Exit<Success, Failure>, never>` | Starts one owned run and reports its terminal outcome, including defect or interruption, to the observer. |
 
 `yield Effect.result(addTodo(title))` needs `Todos` but no `try`. Interrupting the save cannot turn it into a `Result.Failure` for the form. A test observing the same cancellation at the runner receives an `Exit.Failure` instead. The three `Cause` cases describe a single terminal reason; aggregating failures across concurrent runs is outside this proposal.
 
@@ -186,7 +186,7 @@ Conformance examples for the checker and each runtime:
 | Given | Required observation |
 | --- | --- |
 | Await one promise twice; run one cold effect twice | One executor call; zero factory calls at construction and two across the runs. |
-| Change a child's `E` from `never` to `StoreError` | Bare `await`, `yield`, or `for await` at the corresponding use is rejected, even inside a handler. |
+| Change a child's `Failure` from `never` to `StoreError` | Bare `await`, `yield`, or `for await` at the corresponding use is rejected, even inside a handler. |
 | Yield an effect producing a `Todo`, then one producing an `int` | Each expression has its own success type. A missing service diagnostic names the yield that introduced it. |
 | Catch `EmptyTitle` before a final untyped handler | The latter binds only the remaining errors. A defect bypasses both; `finally` still runs. |
 | Iterate a stream that emits `undefined`, then ends | The body runs once. Yielding that stream as an Effect completes with `void`, as does yielding an empty stream. |
