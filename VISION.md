@@ -122,7 +122,9 @@ const a = 1;
 const b = a + 2.5;
 ```
 
-Printed as `let a = 1` and `let b = a + 2.5`, those two lines fail in Swift with "binary operator '+' cannot be applied to operands of type 'Int' and 'Double'". nativescript-compiler's own report shows the problem at scale. Of the 14,289 test262 tests it counts on Swift, 1,936 end as compile errors, a category in which its compiler accepted the test and `swiftc` then rejected the output or the translator threw. CoreScript makes a promise against that whole category:
+Printed as `let a = 1` and `let b = a + 2.5`, those two lines fail in Swift with "binary operator '+' cannot be applied to operands of type 'Int' and 'Double'". nativescript-compiler's own report shows the problem at scale. Of the 14,289 test262 tests it counts on Swift, 1,936 end as compile errors, a category in which its compiler accepted the test and `swiftc` then rejected the output or the translator threw.
+
+That compiler prevents much of the category already. It spells the types of the declarations it emits, plans each conversion before printing it, and refuses an SDK call it cannot bind to a Swift member. What gets past is caught by its test suites, which compile every case with the host compiler, or by a product's build. On iOS the author then reads `xcodebuild`'s own output, and on Android the tooling rewrites Kotlin's errors to TypeScript files and lines. CoreScript makes a promise against the whole category:
 
 > A program that CoreScript's check accepts produces host source that compiles. An error from a host compiler in generated code is a defect in CoreScript and never a diagnostic for the program's author.
 
@@ -139,7 +141,7 @@ let b: Double = a + 2.5
 
 A host has rules beyond its types, and they get the same treatment. Swift rejects a constructor that calls a method before every field is set, and it reports that in a pass that runs after type checking. Each such rule on each host, from initialization order to an API that is newer than the deployment target, is either made impossible to break by the way the printer writes code or enforced by the lowered form's checker. Generated code is compiled as a module of its own, with a pinned language mode and one isolation domain, so that a project's settings and a toolchain's new defaults cannot change what the host accepts.
 
-Platform APIs are where the host's type system cannot be reduced, because the API is written in it. There the declaration generator carries the promise. Each TypeScript signature is bound to exactly one host declaration, a call is printed with every label and type needed to select it, and each declaration is compiled once against the SDK, as a call, when its package is built. A declaration that cannot be bound that precisely is left out until it can be. SwiftUI leans hardest on the features that resist this, which is one reason its presentation is the least settled part of this vision.
+A call into a platform API is the exception. Everywhere else the types are ours to choose, and at such a call the callee is written in the host's type system, whose rules only the host's checker fully knows. There the declaration generator carries the promise. Each TypeScript signature is bound to exactly one host declaration, a call is printed with every label and type needed to select it, and each declaration is compiled once against the SDK, as a call, when its package is built. A declaration that cannot be bound that precisely is left out until it can be. For an API made of classes, methods, and properties, which describes UIKit and AppKit, that is enough. For SwiftUI it is not, and [what a declaration cannot carry](#what-a-declaration-cannot-carry) takes up why and what follows from it.
 
 Swift's rules have no formal specification to prove any of this against, so the promise is kept by construction where the printer's style allows and by test everywhere else. The host compiler is the oracle. Every test case is compiled by its host through the last mandatory diagnostic, and programs generated at random in the lowered form are printed and compiled by each host, so that a printer's mistake is found before a user finds it. A host error that does reach a user is reported as a CoreScript defect, with the TypeScript location that produced it.
 
@@ -172,6 +174,40 @@ A declaration file cannot say everything the compiler needs. Whether a type is a
 The surface is large. NativeScript's UIKit declarations run to 44,940 lines, and its merged declarations for Android API levels 21 through 37 run to 211,161. Declarations are therefore packaged per framework, so a project pays checking time only for the frameworks it uses.
 
 Only platform code imports them: a UIKit view, the adapter for a native control, the Apple implementation of a service or of a Node module. Shared code reaches the platform through those modules and services, described in the next two sections. For an agent the arrangement is cheap to learn. The same NativeScript announcement reports a study by Agent Tokenomics in which an agent with typed access to platform APIs spent 52.8K output tokens on its first native feature and 15.4K on its second, because the pattern carried over.
+
+### What a declaration cannot carry
+
+A TypeScript declaration gives a platform API's names and the shapes of its values. It cannot give the rules by which the host checks a call, and how much that matters depends on how much of the host's type system an API uses. Counted over the public Swift symbols of the macOS 27.2 and iOS 27.2 SDKs, Apple's toolkits fall into two kinds:
+
+| | UIKit | AppKit | SwiftUI |
+| --- | --- | --- | --- |
+| Functions, methods, initializers, subscripts, and operators | 4,456 | 5,359 | 3,624 |
+| Share with generic parameters in scope | 4.9% | 1.8% | 46.5% |
+| Share with an opaque `some` type in the signature | 0.4% | 0.2% | 16.9% |
+| Share that take a closure | 4.4% | 2.3% | 24.0% |
+| Protocols with associated types | 4 of 210 | 1 of 153 | 70 of 105 |
+| Property wrappers | 2 | 3 | 22 |
+| Result builders | 0 | 0 | 17 |
+
+The SwiftUI column counts the `SwiftUI` and `SwiftUICore` modules together. A call into UIKit or AppKit names a class, a method, and its argument labels, and a declaration bound to one host declaration settles all three. A call into SwiftUI also asks Swift's checker for work that no TypeScript declaration describes, of three kinds.
+
+- Conformance is declared by name. TypeScript accepts any object with an `id` field where `{ id: number }` is expected. Swift compiles `ForEach(items) { … }` only when the element type has been declared `Identifiable`, and otherwise reports "referencing initializer 'init(_:content:)' on 'ForEach' requires that 'Item' conform to 'Identifiable'".
+- Overloads are chosen by distinctions TypeScript does not make. `Text("Cart")` with a literal selects the initializer that takes a localization key, and `Text(title)`, where `title` is a `String` holding the same characters, selects the one that shows them verbatim. In TypeScript both arguments are a `string`.
+- Types are computed by the host. Swift gives a view four lines long the type `ModifiedContent<VStack<TupleContent<Pack{Text, _ConditionalContent<Text, Image>}>>, _PaddingLayout>`, which it infers through a result builder and which a view's `body` hides behind `some View`. A function that returns `Text` on one path and `Image` on another is rejected with "function declares an opaque return type 'some View', but the return statements in its body do not have matching underlying types".
+
+Jetpack Compose has a rule of the same kind. The [reference for `@Composable`](https://developer.android.com/reference/kotlin/androidx/compose/runtime/Composable) says that the annotation "changes the type of that function or expression", and that such functions "can only ever be called from within another Composable function".
+
+Each kind changes what the generator and the compiler have to do.
+
+The sidecar holds rules as well as facts. For each generic parameter it records the protocols an argument must be declared to conform to, and for each TypeScript signature the one host overload it selects. The front end checks those conformances by name, and the compiler declares the ones that CoreScript's own types can honor, such as `Identifiable` for a record with an `id`.
+
+A call that reads the same in both languages can select different declarations. `Text("Cart")` in TypeScript passes a `string`, and whether that means the localization key or the verbatim text is a choice the generator makes for every overload set of this kind. Where the choice would surprise someone who knows the platform, the two meanings take different parameter types, so that the call says which one it wants.
+
+A type the host computes is never printed. Shared code keeps the rule that a printer leaves its host nothing to decide. Code that builds SwiftUI views cannot keep it, so there the printer either leaves the result to Swift, in a builder body whose children are each a bound call, or erases it. Erasure works today: both rejected functions above compile under Swift 6, with warnings as errors, once every node is wrapped in `AnyView` and every generic argument and key path is written out. Apple's [documentation](https://developer.apple.com/documentation/swiftui/anyview) gives the price: "Whenever the type of view used with an `AnyView` changes, the old hierarchy is destroyed and a new hierarchy is created for the new type."
+
+Swift written by hand stays available, and here it is cheap. A view that no declaration can express is written in Swift, in the app or in a package, and the declaration generator reads that module like any other, so the boundary is typed.
+
+The promise of [one checker](#one-checker-decides) therefore reaches platform code in two steps. For the first kind of API, binding each declaration and compiling it once against the SDK is enough. For the second, the promise covers what the generator has bound and the front end can check, and the check command compiles platform modules with the host compiler wherever a toolchain is present, since for those modules the host is the authority. The order of work follows: UIKit and AppKit first, and SwiftUI once a spike has settled these mappings.
 
 ## Node's APIs on native platforms
 
@@ -372,7 +408,7 @@ Adapters reach a host through layers, so an application composes the controls it
 | `ui-winui` | WinUI 3 on Windows | Future direction |
 | `ui-tty` | Terminals | Future direction |
 
-UIKit, AppKit, and the DOM are trees of objects that a program creates and then mutates, and a host's adapters do exactly that. SwiftUI and Compose are declarative already, each with its own state, identity, and diffing, and how a presentation for them is written and hosted is the least settled part of this vision. Emitting Swift source is what makes generating SwiftUI view code an option. It is an [open question](#open-questions) and an early spike.
+UIKit, AppKit, and the DOM are trees of objects that a program creates and then mutates, and a host's adapters do exactly that. SwiftUI and Compose are declarative already, each with its own state, identity, and diffing. Neither has an object to create and mutate, so an adapter for them is a function from an element's properties and children to a view value, and their APIs are the kind [a declaration describes least well](#what-a-declaration-cannot-carry). How a presentation for them is written and hosted is the least settled part of this vision. It is an [open question](#open-questions) and an early spike.
 
 A Program is also what an agent can verify without a screen. Its `update` is a pure function that a test calls directly, and a running app's messages and model can be read and driven from outside. Effect UI's developer tools already expose that over MCP, with tools that list instances, read and diff state, and, when enabled, dispatch messages. CoreScript UI keeps them.
 
@@ -471,13 +507,13 @@ The compiler:
 - Do an Effect's failure and requirement types survive into generated Swift? They are unions, which Swift cannot express, and TypeScript has already checked them. We lean toward erasing both and keeping the success type.
 - How does hand-written Swift call compiled CoreScript, and the reverse? Emitting source makes both possible, and a product with existing Swift code needs both to adopt CoreScript one module at a time. We lean toward `async throws` entry points generated for exported effects, and toward running the declaration generator over an app's own Swift modules.
 - Is one thread of execution enough for a native app, and how does it map onto Swift's concurrency? JavaScript's model keeps shared code free of data races, and it puts that code on the main thread beside the interface. An actor serializes access without promising JavaScript's order of jobs, so the kit needs a queue of its own. We lean toward keeping the model, with workers for heavy work, and toward measuring a long scrolling list before building on it.
-- Does the check command run the host compiler? The lowered form's checker is meant to make that unnecessary, and a host toolchain is not installed everywhere TypeScript is checked. We lean toward running it where a toolchain is present, as a second opinion on the modules that changed, and toward never requiring it.
+- Does the check command run the host compiler? For shared code the lowered form's checker is meant to make that unnecessary, and a host toolchain is not installed everywhere TypeScript is checked. For platform modules that call APIs such as SwiftUI's, the host knows rules the declarations do not carry. We lean toward running it wherever a toolchain is present, as a second opinion on shared modules and as the authority on platform modules, and toward never requiring it to check shared code.
 
 Platform declarations:
 
 - Are Apple's APIs spelled from their Objective-C selectors or from their Swift names, and how is an argument label written in TypeScript? Folding labels into the method name, as NativeScript does, and passing labeled arguments as an object literal are the candidates. We lean toward Swift names, because the generator has to read Swift's description of the SDK to reach SwiftUI at all, and have no leaning yet on labels.
 - What does assignment mean for a platform value type such as `CGRect`? Swift copies it and JavaScript would share it, and platform code has no JavaScript build to act as an oracle. We lean toward declaring platform value types as read-only, so that the difference cannot be observed.
-- How do Swift features with no TypeScript counterpart appear: protocols with associated types, result builders, property wrappers, and actors? We have no leaning yet, and SwiftUI depends on the first three.
+- How do Swift features with no TypeScript counterpart appear: protocols with associated types, opaque types, result builders, property wrappers, key paths, macros, and actors? SwiftUI uses every one of them. We lean toward one mapping per feature, fixed in the generator and proven by compiling each declaration it produces, with erasure where a mapping would need a type the host computes and hand-written Swift for whatever is left. The mappings themselves are undecided.
 - Are platform declarations ambient, as NativeScript's are, or modules imported by name? Imports make per-framework loading explicit, and they need something for Node to load when a view is tested there. We lean toward imports, with an empty implementation published for test hosts.
 
 Node's APIs:
@@ -497,7 +533,7 @@ The libraries:
 
 CoreScript UI:
 
-- How is a presentation for SwiftUI or Compose written and hosted? SwiftUI views are value types assembled by result builders, with their own state and diffing. The candidates are element descriptions that the compiler turns into SwiftUI view code, and a host that drives SwiftUI from descriptions at run time. We lean toward generated view code fed by the Program's model.
+- How is a presentation for SwiftUI or Compose written and hosted? Emitting source makes two designs possible. The compiler can turn a view function into SwiftUI view code, which gives SwiftUI its static structure and leaves Swift to infer every view's type, the one place where a second checker would decide. Or a host can drive SwiftUI at run time from element descriptions, with each control's adapter a small typed view behind an erased boundary, which keeps one checker and the same runtime as every other host and pays the price of erasure. We lean toward the run-time host first, measured against hand-written SwiftUI on a long list, and toward generating view code afterward for the shapes where that measurement asks for it.
 - How does a build choose a feature's view for a target? We lean toward the conditions that `package.json` imports and exports already support, since the type checker and every bundler resolve them today.
 - How does navigation that the platform performs first, such as a back swipe, stay in step with a Program's model? We lean toward Effect UI's design, where the route lives in the root model, with each native host reporting the platform's own navigation as a message.
 
