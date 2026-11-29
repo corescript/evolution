@@ -87,7 +87,7 @@ The other way to reach a native platform is to generate machine code that follow
 - The platform's toolchain does the rest: optimization, code signing, store builds, and crash symbolication. nativescript-compiler writes a `#sourceLocation` directive before each translated statement, so a crash report from a release build resolves to a `.ts` file and line.
 - The output can be read. An agent or a person can open the generated Swift, step through it in Xcode, and see what a line of TypeScript became.
 
-A runtime library answers the objection. Where a host language lacks something JavaScript has, a library per host, which this document calls the kit, supplies it: an `undefined` distinct from `null`, arrays with reference identity, maps that keep insertion order, promise jobs in specification order. Where no library can supply it, the compiler lowers the construct, as it must for generators. nativescript-compiler shows the approach working and shows its size. The runtime inside its Apple kit is 39 hand-written Swift files and about 21,000 lines, with a regular-expression engine of its own.
+A runtime library answers the half of that objection that concerns meaning. Where a host language lacks something JavaScript has, a library per host, which this document calls the kit, supplies it: an `undefined` distinct from `null`, arrays with reference identity, maps that keep insertion order, promise jobs in specification order. Where no library can supply it, the compiler lowers the construct, as it must for generators. nativescript-compiler shows the approach working and shows its size. The runtime inside its Apple kit is 39 hand-written Swift files and about 21,000 lines, with a regular-expression engine of its own. The half that concerns type checking is the subject of [One checker decides](#one-checker-decides), below.
 
 nativescript-compiler holds a value natively wherever the program shows what the value can be, and CoreScript starts from the same mapping.
 
@@ -111,6 +111,36 @@ Two parts of the lowering carry most of the risk. Swift has no generators, and `
 
 On the web and on servers our compiler is absent by design. A project builds with Vite and runs under Node as any TypeScript project does, and that is what makes the JavaScript build a reference for the native one.
 
+### One checker decides
+
+Emitting source puts a second type checker behind the first. TypeScript accepts a program, the compiler prints Swift, and Swift judges the print by rules of its own. The two systems differ in kind: TypeScript's types are structural and Swift's are nominal, TypeScript has union types and Swift has none, and Swift reads the literal `1` as an integer where TypeScript has only `number`. Source translated construct for construct is therefore source the second checker can refuse.
+
+```ts
+const a = 1;
+const b = a + 2.5;
+```
+
+Printed as `let a = 1` and `let b = a + 2.5`, those two lines fail in Swift with "binary operator '+' cannot be applied to operands of type 'Int' and 'Double'". nativescript-compiler's own report shows the problem at scale. Of the 14,289 test262 tests it counts on Swift, 1,936 end as compile errors, a category in which its compiler accepted the test and `swiftc` then rejected the output or the translator threw. CoreScript makes a promise against that whole category:
+
+> A program that CoreScript's check accepts produces host source that compiles. An error from a host compiler in generated code is a defect in CoreScript and never a diagnostic for the program's author.
+
+The promise is kept by letting one checker decide. Between TypeScript and every host sits a lowered form: a small, explicitly typed language whose types are ones that Swift, Kotlin, and C# can all state, such as classes, enums with payloads, optionals, and function types. The front end lowers a program into that form using the types TypeScript's checker computed, and the lowered form has a checker of its own. This step is what makes the subset precise. The list of refused constructs describes the subset, and lowering decides it: a program is in the subset when it lowers, and one that does not is refused in TypeScript's terms, at the construct, with a rewrite. The check command and the compiler share that front end, so checking a project is compiling it as far as the lowered form, and the two cannot disagree.
+
+TypeScript's types decide what is legal, and the lowered form's types decide how a value is held. Most of what TypeScript knows never reaches a host. A union of string literals is held as a string, a conditional type is held as whatever it resolved to, and a type parameter that exists only for the checker can be dropped. Where TypeScript relies on one type being assignable to another, the lowered form has an explicit conversion, chosen from a table by the two representations involved. Either the table has an entry or the program is refused, so the lowered form needs no subtyping rule that a host could read differently. nativescript-compiler plans its conversions the same way, and its architecture notes list a backend-neutral lowered representation that each backend only prints among the work it has left.
+
+A printer then leaves its host nothing to decide. Every binding, parameter, closure, and generic argument is printed with its type. Every literal is spelled in its type. Generated names never overload one another, and no implicit conversion is relied on. From the lowered form, the two lines above print as:
+
+```swift
+let a: Double = 1.0
+let b: Double = a + 2.5
+```
+
+A host has rules beyond its types, and they get the same treatment. Swift rejects a constructor that calls a method before every field is set, and it reports that in a pass that runs after type checking. Each such rule on each host, from initialization order to an API that is newer than the deployment target, is either made impossible to break by the way the printer writes code or enforced by the lowered form's checker. Generated code is compiled as a module of its own, with a pinned language mode and one isolation domain, so that a project's settings and a toolchain's new defaults cannot change what the host accepts.
+
+Platform APIs are where the host's type system cannot be reduced, because the API is written in it. There the declaration generator carries the promise. Each TypeScript signature is bound to exactly one host declaration, a call is printed with every label and type needed to select it, and each declaration is compiled once against the SDK, as a call, when its package is built. A declaration that cannot be bound that precisely is left out until it can be. SwiftUI leans hardest on the features that resist this, which is one reason its presentation is the least settled part of this vision.
+
+Swift's rules have no formal specification to prove any of this against, so the promise is kept by construction where the printer's style allows and by test everywhere else. The host compiler is the oracle. Every test case is compiled by its host through the last mandatory diagnostic, and programs generated at random in the lowered form are printed and compiled by each host, so that a printer's mistake is found before a user finds it. A host error that does reach a user is reported as a CoreScript defect, with the TypeScript location that produced it.
+
 ## Platform APIs as they are
 
 NativeScript exposes platform SDKs to TypeScript as generated declarations, and its [9.1 announcement](https://blog.nativescript.org/nativescript-9-1-announcement/) states the idea in two sentences: "NativeScript's model has never had a bridge to author. iOS and Android APIs are exposed to TypeScript directly, through declarations generated from the platform SDKs, and the runtime marshals the call." CoreScript keeps the declarations and removes the runtime. The compiler writes the call.
@@ -133,7 +163,7 @@ The declarations are generated from what each platform publishes about itself: S
 
 NativeScript's own declarations cannot serve. Its generator reads the SDK as Objective-C, because its runtime calls through the Objective-C runtime, and an API that exists only in Swift never appears. None of the 197 framework files in `@nativescript/types-ios` describes SwiftUI, and NativeScript's [SwiftUI plugin](https://docs.nativescript.org/plugins/swift-ui) reaches a view through a provider written by hand in Swift, registered under a string, and fed an untyped dictionary. Emitting Swift removes the cause: any API that Swift code can call can be declared and compiled against.
 
-Emitting Swift also checks the declarations. One that misstates a type or names a member that does not exist produces Swift that fails to compile against the real SDK, so that kind of error stops at the build. What the host compiler cannot see, such as whether a type copies on assignment or which OS version introduced an API, is left to the generator's own tests.
+Emitting Swift also checks the declarations. One that misstates a type or names a member that does not exist produces Swift that fails to compile against the real SDK. The generator runs that check itself, compiling a call to every declaration when a declaration package is built, so the error is found there and not in a product's build. What the host compiler cannot see, such as whether a type copies on assignment or which OS version introduced an API, is left to the generator's own tests.
 
 A declaration file cannot say everything the compiler needs. Whether a type is a value or a reference, what a parameter's argument label is, whether a call throws or suspends, which actor it is isolated to, and which OS version introduced it are facts the generator writes beside the declarations, in a form the compiler reads. Apple's API notes are the precedent for keeping such facts in a sidecar.
 
@@ -349,7 +379,7 @@ A Program is also what an agent can verify without a screen. Its `update` is a p
 ### What we build
 
 - The subset's definition and its diagnostics, delivered through the editor and a check command.
-- The compiler, which reads TypeScript and writes Swift source, with Kotlin and C# back ends later.
+- The compiler, which lowers TypeScript to a checked intermediate form and prints Swift source from it, with Kotlin and C# printers later.
 - A kit per host language.
 - A declaration generator per platform SDK.
 - Node's built-in modules for each native host, implemented over the platform's APIs.
@@ -367,7 +397,7 @@ We propose this order:
 
 1. The first proof, as a prototype that may be thrown away.
 2. The subset's rules and diagnostics, and the differential harness against Node that every later step is measured with.
-3. The compiler and the Swift kit, grown in the order the standard library needs them.
+3. The lowered form and its checker, the Swift printer, and the Swift kit, grown in the order the standard library needs them.
 4. The core of the standard library, held to upstream's tests on JavaScript and on Swift.
 5. The Apple declaration generator, the Apple platform services, and the first of Node's modules.
 6. CoreScript UI: Programs, the DOM and server hosts, then UIKit and AppKit, then SwiftUI.
@@ -384,6 +414,7 @@ Every claim of correctness needs something outside the implementation to compare
 | Claim | Oracle |
 | --- | --- |
 | Compiled Swift behaves as the JavaScript build does | The same program under Node, in differential cases, with every refusal declared |
+| Generated source compiles | The host compiler, through its last mandatory diagnostic, on every test case and on random programs in the lowered form |
 | The kit's built-ins match ECMAScript | test262, for exactly what the subset admits |
 | The standard library behaves as Effect does | Upstream's runtime tests, type tests, and documentation examples, run against the projection |
 | CoreScript UI behaves as Effect UI does where it claims to | Upstream's suites for `update`, views, and whole components |
@@ -432,11 +463,13 @@ The compiler:
 
 - What reads the TypeScript, and what language is the compiler written in? nativescript-compiler is TypeScript on TypeScript's own compiler API. The other candidate is Rust on tsrs, a Rust port of the TypeScript compiler. We lean toward Rust, with tsrs used unmodified as a library, since the compiler needs the checker's types at every node and nothing in the subset requires changing the checker.
 - How do structural types and object identity compile to a nominal host? One object can be used as two unrelated interfaces with the same fields, a union such as `string | number` has no Swift type, and a tagged value compiled to a Swift enum loses the identity that `===` compares. nativescript-compiler generates a class per shape, falls back to access by name, and refuses conversions that would have to copy. We lean toward resolving shapes across the whole program as it does, generating an enum per union, and using value types only where the subset can show that identity is never observed.
+- How do TypeScript's generics lower? A constraint on a type parameter is structural in TypeScript and has to be a named protocol in Swift, so a host's generics are where a second checker is most likely to disagree. Specializing each use, erasing to one representation with casts, and printing host generics are the candidates. We lean toward specializing or erasing our own generic code, and toward using a host's generics only to call that host's APIs.
 - What does a generator become in Swift? A state machine per generator body is the direct answer. It has to preserve `throw`, `return`, `finally`, interruption, and delegation through `yield*`, and its cost is paid at every step. We lean toward a state machine, tested against Node on those behaviors and measured against a hand-written equivalent before anything is built on it.
 - How are reference cycles collected on Swift? A weak back reference placed by the compiler can free a parent that a live child could still reach in JavaScript, so weak references alone change behavior. A cycle collector in the kit and rules in the subset that prevent the common cycles are the other candidates. We have no leaning yet.
 - Do an Effect's failure and requirement types survive into generated Swift? They are unions, which Swift cannot express, and TypeScript has already checked them. We lean toward erasing both and keeping the success type.
 - How does hand-written Swift call compiled CoreScript, and the reverse? Emitting source makes both possible, and a product with existing Swift code needs both to adopt CoreScript one module at a time. We lean toward `async throws` entry points generated for exported effects, and toward running the declaration generator over an app's own Swift modules.
 - Is one thread of execution enough for a native app, and how does it map onto Swift's concurrency? JavaScript's model keeps shared code free of data races, and it puts that code on the main thread beside the interface. An actor serializes access without promising JavaScript's order of jobs, so the kit needs a queue of its own. We lean toward keeping the model, with workers for heavy work, and toward measuring a long scrolling list before building on it.
+- Does the check command run the host compiler? The lowered form's checker is meant to make that unnecessary, and a host toolchain is not installed everywhere TypeScript is checked. We lean toward running it where a toolchain is present, as a second opinion on the modules that changed, and toward never requiring it.
 
 Platform declarations:
 
@@ -496,7 +529,7 @@ Using the `effect` package directly would give compatibility for free and keep C
 
 ### Generating machine code
 
-A back end could generate native code through LLVM, following Swift's ABI, and class files with Kotlin's metadata. That removes the host compiler from the build and gives full control of the output. It also means reimplementing whatever the host compiler does for its frameworks, including the bodies SwiftUI leaves for clients to compile and the rewrite Compose's plugin performs, and tracking each as its owner changes it. Emitting source leaves those jobs with the compilers that already do them.
+A back end could generate native code through LLVM, following Swift's ABI, and class files with Kotlin's metadata. That removes the host compiler from the build, and with it the second type checker, and it gives full control of the output. It also means reimplementing whatever the host compiler does for its frameworks, including the bodies SwiftUI leaves for clients to compile and the rewrite Compose's plugin performs, and tracking each as its owner changes it. Emitting source leaves those jobs with the compilers that already do them, and the discipline described under [One checker decides](#one-checker-decides) is the price.
 
 ### An embedded JavaScript engine
 
@@ -532,5 +565,6 @@ CoreScript borrows more than it invents.
 - Tanner Linsley's [Projecting React](https://tannerlinsley.com/posts/projecting-react) and Cloudflare's [vinext](https://blog.cloudflare.com/vinext/) for projection as a practice: a public API and its tests as the specification, and an implementation cut to its consumer.
 - [Static Hermes](https://github.com/facebook/hermes), [scriptc](https://github.com/vercel-labs/scriptc), and [Porffor](https://porffor.dev/) for compiling JavaScript and TypeScript ahead of time, and for testing each program against an engine.
 - Swift for symbol graphs and module interfaces that describe an SDK to tools, and Apple's API notes for facts about an API kept beside its declaration.
+- GHC's Core and its [lint pass](https://downloads.haskell.org/ghc/latest/docs/users_guide/debugging.html) for a typed intermediate language with a checker of its own that runs between compiler passes.
 - [ivi](https://github.com/localvoid/ivi) for compiling static view structure ahead of time, which a later optimizer for the web can borrow.
 - React Native and SwiftUI for the promise that one way of building interfaces can be learned once and applied to each platform natively.
