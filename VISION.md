@@ -1,0 +1,513 @@
+# A Vision for CoreScript
+
+> This is a prospective vision document. Nothing described here is implemented yet. It records the goals of CoreScript and the basic approach to reaching them, in enough detail to argue with. Concrete designs will be proposed and reviewed one at a time through the CoreScript evolution process, and that review may reject or revise what is sketched here. All code, package names, and generated output shown are illustrative.
+>
+> This is the project's second vision. The first described a dialect of TypeScript with its own syntax, compiler, and tools. It is preserved at the [`archive/dialect-vision`](https://github.com/corescript/evolution/tree/archive/dialect-vision) tag, and [the first alternative considered](#a-typescript-dialect-with-its-own-tools) records why we set it aside.
+
+## Introduction
+
+A product that ships as a server, a web app, an iOS app, and an Android app has four implementations of much of its logic and four sets of tests, written in three or four languages, and all of them must agree. Making the server authoritative removes some of the duplication, and generating types removes a little more. Validation, state machines, formatting, navigation, caching, and offline behavior are still written once per platform, and the copies drift.
+
+Agents write most of that code now. Writing it has become cheap, and knowing that it is right has not. A reviewer facing four implementations has two questions tangled together: whether the code meets the requirements, and whether the implementations agree with one another. The second question is mechanical. One shared implementation answers it once and leaves human and agent judgment for the first.
+
+Some duplication is the price of a good product. An interface should be built with the toolkit native to its platform: the DOM on the web; SwiftUI, UIKit, and AppKit on Apple platforms; Jetpack Compose and Android's views on Android; WinUI on Windows. Each has its own conventions and capabilities, and an interface that ignores them feels foreign. So views are written once per platform. Business rules, the state behind each screen, service contracts, navigation, validation, and formatting have no reason to differ.
+
+CoreScript is a way to write that whole product in TypeScript. It has four parts:
+
+- A strict subset of TypeScript. A CoreScript program is an ordinary TypeScript program, accepted by every tool that accepts TypeScript, written without the features that only a JavaScript engine can run.
+- A compiler from that subset to Swift source, with Kotlin and C# to follow. The app that ships contains no JavaScript engine. On the web and on servers no compiler of ours is involved, and the same source runs as JavaScript.
+- TypeScript declarations generated from each platform's SDK, which describe its APIs exactly as they exist there, so that code written against UIKit or SwiftUI compiles call for call.
+- The Effect programming model as the standard library. First-party packages under `@corescript/*` provide Effect's API from an implementation of our own. One of them, CoreScript UI, builds on Effect UI so that a feature's behavior is written once and its view once per toolkit.
+
+The language is TypeScript, unchanged, and that is what separates this vision from the first. The first designed a dialect: clauses for failure and capabilities, value types, pattern matching, actors, a forked type checker, and a toolchain to hold them. [Effect](https://effect.website) removes the need for the clauses, because it states how a function can fail and what it needs in an ordinary type, `Effect<Success, Failure, Requirements>`, which the stock type checker already enforces. [nativescript-compiler](https://github.com/nstudio/nativescript-compiler), published in November 2026, removes the need for a native back end of our own, because it compiles whole TypeScript applications to Swift and Kotlin source with no engine in the release build and checks its output against Node.
+
+CoreScript's bet is that an agent writing strict TypeScript in the Effect style, with each platform's SDK visible as types, can build a product whose shared code has one implementation and whose every screen is native, using the tools that exist today plus one compiler.
+
+## Principles
+
+Eight principles govern the design. Six are the project's founding principles, unchanged. Two founding principles concerned a content-addressed codebase and its source control, and they left with those features. Principles 2 and 8 are new.
+
+1. Agents are the primary users. The language, documentation, and tools should be designed for agents to discover operations, make changes, observe behavior, and verify results. Humans set intent and judge outcomes through running software and evidence. A feature is incomplete until an agent can exercise and inspect it.
+2. Stay inside TypeScript. Every CoreScript program is a TypeScript program and means what TypeScript says it means. The subset only removes. We add no syntax, change no semantics, and fork no checker. Whatever CoreScript has to express, it expresses in types and libraries that existing tools already understand.
+3. Make trust mechanical. Move every obligation the system can reliably check into the compiler or verification tooling. Distinguish static guarantees from test evidence and human judgment. Every guarantee has an explicit boundary, and every verification result belongs to exact inputs. Human attention should concentrate on intent and the obligations that remain.
+4. Make contracts explicit. Failure, suspension, and execution context belong in declarations. Inputs that affect application behavior enter through declared state or capabilities. An agent should be able to use an abstraction correctly from its contract. APIs should be self-documenting. Any and all conveniences must preserve the ability to reason locally.
+5. Specify once. Express schemas, state transitions, service contracts, and other mechanically checkable specifications as authoritative declarations. Derive the artifacts that platforms need from them. Give portable code one defined meaning, and hold every backend to it. Whenever two representations must agree, make their agreement the system's responsibility.
+6. Be native on every platform. Use the host's controls, libraries, and runtime primitives. Preserve shared behavioral contracts while allowing platform-specific presentation and interaction. Prefer an explicit platform implementation when a universal abstraction would sacrifice fidelity. On the web, that includes respecting download size and using JavaScript's existing primitives.
+7. Grow through libraries. Keep the language's semantic core small. Build domain vocabularies through ordinary types and userland composition before introducing compiler features. Provide extensive, canonical, well-documented libraries so agents have a consistent target. Specialized abstractions must remain subject to the same verification rules as ordinary code.
+8. Project the API, own the implementation. Where a well-specified public API and its tests already exist, treat them as the specification and write the implementation our targets need. Stay compatible wherever we can, and record every place we cannot.
+
+Principle 5 asks for one meaning everywhere, and principle 6 asks for the host's own primitives on each platform. That tension is the project. We resolve it by giving shared code the meaning it has on a JavaScript engine, on every target, and by writing each platform's presentation separately against that platform's own toolkit.
+
+Principle 7 was written when CoreScript had a language of its own to keep small. Under principle 2 it becomes absolute: every addition is a library, a set of generated declarations, or a compiler that reads ordinary TypeScript.
+
+## A strict subset of TypeScript
+
+The subset has a short definition. A CoreScript program type-checks under the stock TypeScript compiler with a fixed strict configuration, and it uses nothing on a list of refused constructs. No file extension, directive, or preprocessing step marks it as CoreScript.
+
+One rule decides what goes on that list:
+
+> A program in the subset does on every target what it does on a JavaScript engine. Where the compiler cannot keep that promise, it refuses the program at the construct, with the file, the line, and a suggested rewrite. It never ships code that behaves differently.
+
+The reason is the agent's loop. A refusal is cheap: the agent reads it and changes the code. A silent difference between the browser build and the iOS build is the expensive kind of mistake, and it is the kind that four hand-written implementations produce today. The rule also gives shared code an oracle outside our own implementation, because the same source runs under Node unmodified. [Verification](#verification) builds on that.
+
+nativescript-compiler follows the same rule and sorts its refusals into three classes, which we adopt. Limits are things only an engine can do. Exclusions are things a compiler could support and that we choose to leave out. Gaps are compiler bugs, reported as such and then fixed. Its limits and exclusions are our starting list:
+
+- Code that needs an engine at run time: `eval`, `new Function`, `with`, and `import()` or `require()` of a computed specifier.
+- Interception and reflection: `Proxy`, `Reflect`, and `__proto__`. To these we add changes to a prototype after its class is declared.
+- Shared memory: `SharedArrayBuffer` and `Atomics`.
+- Finalization: `FinalizationRegistry`, whose timing a reference-counted host and a garbage-collected host cannot make agree.
+
+CoreScript refuses one more group, which that compiler has to accept: ways for a type to be wrong at run time. The applications and plugins it compiles already contain such code, so it trusts a type only where TypeScript proves it and holds everything else as a dynamic value. Its own fuzzing shows what a wrong type costs. When a value the types rule out is pushed through `any` into a typed slot, the compiled program fails to match Node in 63.5% of 85,193 variants on Swift and 69.0% of 75,815 on Kotlin. CoreScript has no existing code to accept, so the subset can refuse such constructs where they are written. `any`, narrowing type assertions, non-null assertions, and comment directives that silence the checker are refused in authored code. Data the checker cannot vouch for, such as parsed JSON or a stored record, enters through a schema that checks it once at the boundary and yields a typed value or a typed failure.
+
+The subset binds the code that a native target compiles, and nothing else. The compiler follows imports from each target's entry point. A module reached only from the web entry or the server entry is ordinary TypeScript and may use any package on npm. Shared code has to be in the subset because every target reaches it. A DOM view does not, because only a browser runs it.
+
+A dependency of shared code is compiled as shared code is. It has to ship TypeScript source and stay inside the subset, and a declaration file alone is never taken on trust for a native target, because a declaration can claim a type that the JavaScript behind it does not return. A package that fails either test is still usable from modules that only the web or a server reaches. Where shared code needs one, the part a product uses is ported, with the package's own tests as the oracle.
+
+Refusals are reported where an agent is already looking: as diagnostics in the editor and from the project's check command, each with a stable code and a rewrite. The check covers the import graph of every native entry point, so a violation is reported there, before any native build starts. Effect ships its own checks this way, through `@effect/language-service` and `@effect/tsgo`, and CoreScript's counterparts carry the subset's rules alongside the Effect-specific ones.
+
+Everything else is the TypeScript toolchain as it stands: the type checker and language server in whichever implementation a project uses, formatters and linters, Vite and the other bundlers, Vitest, npm and its registries, and Git. We build none of them.
+
+Staying inside TypeScript has a price, and the first vision's additions measure it. `===` on two objects compares identity, so value equality is a library call. There is no `match` expression, no marker at a call that can fail, and no keyword for isolation. Each has a library counterpart described below: schemas with structural equality, `Match`, the failure channel of an Effect, and fibers. We judge the trade worth making, because an agent has seen TypeScript and Effect in volume and has never seen a new dialect.
+
+## Compiling to Swift
+
+One source compiles for every platform a product ships on.
+
+| Target | What ships | Built by | Stage |
+| --- | --- | --- | --- |
+| Web | The source itself, as JavaScript | Vite or any other bundler | First release |
+| Server | The same, on Node, Bun, or Cloudflare Workers | The same tools | First release |
+| Apple platforms | Swift source generated by CoreScript | Xcode and Swift Package Manager | First release |
+| Android | Kotlin source | Gradle | Later |
+| Windows | C# source | The .NET toolchain | Later |
+
+Emitting source reverses a decision. The first vision planned to generate machine code that followed Swift's ABI, and it [rejected source output](https://github.com/corescript/evolution/blob/archive/dialect-vision/VISION.md#emitting-swift-and-kotlin-source) in one sentence: "Every construct would then have to type-check and mean the same thing in three languages, which makes the smallest of the three the real language." We now weigh that cost against what source output buys:
+
+- The host compiler owns contracts we would otherwise reimplement. In the macOS 27.2 SDK, `@export(implementation)` appears 856 times in SwiftUI's module interface and 435 times in SwiftUICore's, `ViewBuilder.buildBlock` included. A declaration marked that way exports no symbol, and every client compiles its body. Jetpack Compose has the same shape on Android, where a compiler plugin rewrites each composable function. Emitting Swift and Kotlin hands that work to the compilers it was written for.
+- Platform calls are direct. Generated Swift calls UIKit the way hand-written Swift does, with no bridge, C ABI, or marshalling layer in between.
+- The platform's toolchain does the rest: optimization, code signing, store builds, and crash symbolication. nativescript-compiler writes a `#sourceLocation` directive before each translated statement, so a crash report from a release build resolves to a `.ts` file and line.
+- The output can be read. An agent or a person can open the generated Swift, step through it in Xcode, and see what a line of TypeScript became.
+
+A runtime library answers the first vision's objection. Where a host language lacks something JavaScript has, a library per host, which this document calls the kit, supplies it: an `undefined` distinct from `null`, arrays with reference identity, maps that keep insertion order, promise jobs in specification order. Where no library can supply it, the compiler lowers the construct, as it must for generators. nativescript-compiler shows the approach working and shows its size. The runtime inside its Apple kit is 39 hand-written Swift files and about 21,000 lines, with a regular-expression engine of its own.
+
+nativescript-compiler holds a value natively wherever the program shows what the value can be, and CoreScript starts from the same mapping.
+
+| TypeScript | Swift |
+| --- | --- |
+| `number`, `string`, `boolean` | `Double`, `String`, `Bool`, optional where the program can leave the slot empty |
+| An interface or object literal type | A generated final class with stored fields |
+| A class | A class |
+| An array | A kit array type that keeps reference identity |
+| A function | A closure, or a function object where identity matters |
+| `null` and `undefined` | Two distinct empty states |
+| A closed union of tagged structs | An enum with associated values, as a candidate |
+
+The first six rows are its mapping today, and each needs testing against the rule above. TypeScript's interfaces are structural and its objects have identity, so one object can be used as two unrelated interfaces and compared with `===`, and a class per interface has to preserve both. The last row is a candidate of ours. Effect models a closed set of alternatives as a union of tagged structs, and a library written for the compiler can declare such a union so that the compiler knows it is closed. An enum value has no identity, so the mapping holds only where identity cannot be observed. Both points are [open questions](#open-questions).
+
+It also keeps a dynamic path. A value typed `any`, or one the checker cannot type, is held as `Any?` and read and written by name through the kit, which is how it compiles code that was never written for it. The subset's rule about honest types exists to close that path in authored code, so that shared code can compile to typed Swift throughout.
+
+We propose that a CoreScript program keep JavaScript's execution model on every host: one thread of execution per runtime, each job run to completion, and a queue between turns. Fibers interleave on that thread. On Apple platforms that would put the runtime on the main actor, where UIKit, AppKit, and SwiftUI require their callers to be, and work that has to leave it would go to a worker with a runtime of its own that shares nothing, as on the web.
+
+Two parts of the lowering carry most of the risk. Swift has no generators, and `Effect.gen` with `yield*` is how nearly all shared code is written, so the state machine that a generator body becomes sits under every line. Swift also counts references, and JavaScript programs form cycles freely. nativescript-compiler breaks selected cycles with weak back references and weak captures that its kit configures by hand, and it has no cycle collector. We do not yet know what programs built from closures and fibers need. Kotlin and C# run on tracing collectors, so the second problem is Swift's alone. Both are [early spikes](#order-of-work).
+
+On the web and on servers our compiler is absent by design. A project builds with Vite and runs under Node as any TypeScript project does, and that is what makes the JavaScript build a reference for the native one.
+
+## Platform APIs as they are
+
+NativeScript exposes platform SDKs to TypeScript as generated declarations, and its [9.1 announcement](https://blog.nativescript.org/nativescript-9-1-announcement/) states the idea in two sentences: "NativeScript's model has never had a bridge to author. iOS and Android APIs are exposed to TypeScript directly, through declarations generated from the platform SDKs, and the runtime marshals the call." CoreScript keeps the declarations and removes the runtime. The compiler writes the call.
+
+```ts
+const button = UIButton.new();
+button.setTitleForState("Save", UIControlState.Normal);
+button.enabled = false;
+```
+
+```swift
+let button = UIButton()
+button.setTitle("Save", for: .normal)
+button.isEnabled = false
+```
+
+The TypeScript above uses the names NativeScript's declarations give UIKit, which come from Objective-C selectors. Whether CoreScript spells an API that way or from its Swift name is an [open question](#open-questions). The requirement is fixed either way: each declaration corresponds to exactly one platform declaration, so a use in TypeScript becomes one expression in the host language, and nothing is wrapped, renamed by hand, or reduced to what several platforms share.
+
+The declarations are generated from what each platform publishes about itself: Swift's symbol graphs and module interfaces together with Clang's reading of C and Objective-C headers on Apple platforms, class files and Kotlin metadata on Android, and Windows metadata files for WinRT. A Swift package or a Gradle dependency goes through the same generator, so a third-party SDK is used the same way as the platform's own.
+
+NativeScript's own declarations cannot serve. Its generator reads the SDK as Objective-C, because its runtime calls through the Objective-C runtime, and an API that exists only in Swift never appears. None of the 197 framework files in `@nativescript/types-ios` describes SwiftUI, and NativeScript's [SwiftUI plugin](https://docs.nativescript.org/plugins/swift-ui) reaches a view through a provider written by hand in Swift, registered under a string, and fed an untyped dictionary. Emitting Swift removes the cause: any API that Swift code can call can be declared and compiled against.
+
+Emitting Swift also checks the declarations. One that misstates a type or names a member that does not exist produces Swift that fails to compile against the real SDK, so that kind of error stops at the build. What the host compiler cannot see, such as whether a type copies on assignment or which OS version introduced an API, is left to the generator's own tests.
+
+A declaration file cannot say everything the compiler needs. Whether a type is a value or a reference, what a parameter's argument label is, whether a call throws or suspends, which actor it is isolated to, and which OS version introduced it are facts the generator writes beside the declarations, in a form the compiler reads. Apple's API notes are the precedent for keeping such facts in a sidecar.
+
+The surface is large. NativeScript's UIKit declarations run to 44,940 lines, and its merged declarations for Android API levels 21 through 37 run to 211,161. Declarations are therefore packaged per framework, so a project pays checking time only for the frameworks it uses.
+
+Only platform code imports them: a UIKit view, the adapter for a native control, the Apple implementation of a service. Shared code reaches the platform through services, described next. For an agent the arrangement is cheap to learn. The same NativeScript announcement reports a study by Agent Tokenomics in which an agent with typed access to platform APIs spent 52.8K output tokens on its first native feature and 15.4K on its second, because the pattern carried over.
+
+## The Effect programming model
+
+Shared code in CoreScript is written in the style of [Effect](https://github.com/Effect-TS/effect). A function that does work returns a description of that work, typed `Effect<Success, Failure, Requirements>`: what it produces, how it can fail, and which services it needs. Nothing runs until a runtime is asked to run the description.
+
+```ts
+import { Context, Effect } from "@corescript/std";
+import { Schema } from "@corescript/schema";
+
+export interface Cart {
+  readonly id: string;
+}
+
+export class StoreError extends Schema.TaggedError<StoreError>()("StoreError", {}) {}
+
+export class CartNotFound extends Schema.TaggedError<CartNotFound>()("CartNotFound", {
+  id: Schema.String,
+}) {}
+
+export class CartStore extends Context.Service<CartStore, {
+  find(id: string): Effect.Effect<Cart | undefined, StoreError>;
+}>()("shop/CartStore") {}
+
+export const loadCart = Effect.fn("loadCart")(function* (id: string) {
+  const store = yield* CartStore;
+  const cart = yield* store.find(id);
+  if (cart === undefined) return yield* new CartNotFound({ id });
+  return cart;
+});
+```
+
+TypeScript infers that `loadCart` returns `Effect<Cart, CartNotFound | StoreError, CartStore>`. The first vision needed a `throws` clause, a `uses` clause, and a forked checker to say and enforce that. Here the stock checker does both. The two failures appear in the type of everything that calls `loadCart` until something handles them, and a program that runs it without providing a `CartStore` does not compile. The sample is Effect 4's own idiom with the import paths changed.
+
+Beyond the type, the model supplies what a shared application needs and TypeScript alone leaves to convention:
+
+- Failure is classified. An expected failure, a defect, and an interruption are different outcomes, and a handler for the first cannot swallow the other two.
+- Concurrency is structured. Work runs in fibers that belong to a parent, interruption waits for cleanup to finish, and a scope releases what it acquired in reverse order.
+- Dependencies are values. A service is a typed key, a layer builds its implementation, and a test or a platform swaps the layer without touching the code that uses the service.
+- Data is described once. A schema is a type, a validator, and a codec, so one definition of a model serves a server, a browser, and a phone.
+
+The model has one gap that the subset could close. `Requirements` lists the services a function asks for, and nothing stops the same function from calling `fetch` or reading `Date.now()` directly. We propose that the subset refuse ambient input and output in shared code, so that the clock, randomness, the network, storage, and logging are reachable only as services. `Requirements` would then state everything a piece of shared code needs from the world. Each platform package would answer with native implementations, such as an HTTP client over `URLSession` on Apple platforms and over `fetch` in a browser, and the kit would carry no web APIs at all. The restriction is stricter than anything Effect asks of its users, and it is listed among the [open questions](#open-questions).
+
+Agents arrive knowing most of this. Effect publishes a guide written for them, generated from type-checked examples, and it prescribes one way to write a function, an error, and a service. CoreScript's packages ship the same kind of guide for the exact version installed.
+
+### A projection of Effect
+
+CoreScript does not depend on the `effect` package. It provides Effect's API from an implementation of its own, published under `@corescript/*`. Tanner Linsley's [Projecting React](https://tannerlinsley.com/posts/projecting-react) gives the practice its name: a public API and the tests behind it are the thing of record, and an implementation is one projection of them, cut to what its consumer needs. His projection of React took a day of directing an agent and came to 9.4 kB gzipped against 60.3 kB for React's client runtime. Effect's API is as well specified. Its core package has 436 runtime test files, 143 files of type-level tests, and runnable examples in the documentation of 242 source files. What justifies a projection is what upstream's implementation cannot give us.
+
+It has to compile to Swift. Effect's implementation uses JavaScript in ways a static compiler cannot follow. A helper named `dual`, used in 125 of its source files, gives a function two calling conventions by inspecting `arguments` at run time. Values are assembled by assigning prototypes, classes are returned from factory functions, and `Proxy` appears at five sites. nativescript-compiler's adapter for Effect UI shows what compiling that code anyway takes: a 769-line transform that rewrites the text of ten Effect modules and eight Effect UI modules with regular expressions as they are read, and nothing in it reports a pattern that has stopped matching. A projection written in the subset needs no patches and stays compilable by construction, because the subset's own checker runs on it. One of those techniques is also the public idiom, since a service or a tagged error is declared as a class that extends the result of a call. The projection keeps the idiom and defines it so that the compiler can read each such class statically, as the declaration of a nominal type.
+
+It has to be small on the web, where principle 6 counts download size as part of being native. We measured Effect 4.1.7 on a set of small consumers, each bundled, minified, and run. A program that maps a generator and runs it synchronously came to 8.3 kB gzipped, near the 7.1 kB that upstream reports for a minimal program. Decoding one value with a schema came to 21.7 kB, and that bundle still held 19.5 kB of minified fiber runtime it never started. A typed client for one HTTP endpoint came to 59.1 kB, and a counter built with Effect UI to 60.1 kB. The cost is in what each module drags in, and a projection can draw its dependency boundaries where its consumers need them.
+
+It should be faster wherever the cost is implementation and the contract allows a cheaper one. In the same study, collapsing 32 generator steps of pure work into one step ran 9.1 times faster on Node, and decoding with a schema compiled ahead of time ran 11.5 times faster on valid input than interpreting the schema. These are operation-level measurements on one machine, taken by rewriting each benchmark by hand. They show where the cost is, and no application speedup has been measured.
+
+Compatibility is the default, and deviation is recorded. For every module the projection covers, names, signatures, and observable behavior match upstream at a pinned version, and upstream's own tests, run against the projection, are the judge. A place where the projection differs on purpose is an entry in a published list, with its reason. We expect the list to be short and of three kinds: an API that exists only to serve a dynamic pattern the subset refuses, a type the host languages cannot express, and a capability that one application's build leaves out to save size, such as tracing in a production web bundle. The third kind never shrinks the libraries, which remain the whole first-party surface, and it has a hard rule. A capability that a build omits is absent from its types or refused at build time. Cancellation, a finalizer, or a validation never becomes a call that silently does nothing.
+
+Compatibility with the host languages shapes the implementation and leaves the API alone. Where `dual` inspects `arguments`, the projection declares the same two signatures, and the compiler picks one of two functions at each direct call. A `dual` function passed as a value is the harder case and an open question. A struct declared with a schema has known fields, so it can compile to a Swift type with stored properties.
+
+### The libraries
+
+The projection covers Effect's packages and goes past them.
+
+| Family | Examples | Relation to Effect |
+| --- | --- | --- |
+| Standard library | `@corescript/std`: `Effect`, `Context`, `Layer`, `Scope`, `Stream`, `Schedule`, `Option`, `Result`, `Data`, `Match`, `DateTime`, `Config`, `Logger` | Projects the core of the `effect` package |
+| Application infrastructure | `schema`, `http`, `http-api`, `rpc`, `sql`, `cluster`, `workflow`, `ai`, `cli` | Projects module families that ship inside `effect` |
+| Platform services | `platform-browser`, `platform-node`, `platform-bun`, `platform-cloudflare`, `platform-apple`, `platform-android`, `platform-windows` | Projects four of Effect's platform packages and adds the native ones |
+| Drivers and providers | `sql-pg`, `sql-d1`, `sql-sqlite-apple`, `ai-anthropic`, `ai-openai`, `chat-slack` | Projects Effect's and adds SQLite drivers for native platforms |
+| User interfaces | `ui`, `ui-kit`, `ui-devtools`, and one host per toolkit | Projects Effect UI, with native hosts that are new |
+| Beyond Effect | Data and sync (`orm`, `sync`, `crdt`), identity (`auth`, `authz`, `session`), application services (`email`, `payment`, `i18n`), device capabilities (`camera`, `location`, `keychain`, `haptics`), domain modeling (`machine`, `money`, `units`), and agents (`agent`, `retrieval`, `eval`) | New |
+
+The map is a destination. The first release needs the core of the standard library, schemas, an HTTP client, SQLite, the platform services for browsers, Node, and Apple platforms, and CoreScript UI with its first hosts. Beyond that, a package is built when a product being built with CoreScript first needs it.
+
+## CoreScript UI
+
+The README of [Effect UI](https://github.com/Effect-TS/ui) states its premise in a sentence: "Each component is an Elm Architecture program of its own, and you build an app by composing components." A component owns a model declared with a schema, handles messages with a pure `update`, and renders the model with a `view`. Side effects are commands and subscriptions that the runtime runs and turns back into messages, and services arrive through layers. Its core knows nothing about the DOM, and hosts exist for browsers, for server rendering, for terminals, and for React Native.
+
+CoreScript UI is a projection of Effect UI with one structural change. Effect UI's component joins behavior to a view, and CoreScript separates them:
+
+```text
+Program     = Definition + Behavior
+Component   = Program + Presentation
+Application = Components + Host + Layers
+```
+
+A Program holds the model, the messages, the state transitions, the commands, queries, and subscriptions, and the services they need. It has no view, and it does not know which platforms will present it.
+
+```ts
+import { Program } from "@corescript/machine";
+import { UiSchema } from "@corescript/ui";
+import { Schema } from "@corescript/schema";
+
+export const Model = Schema.Struct({
+  count: Schema.Number,
+});
+
+export const Message = UiSchema.TaggedEnum({
+  RequestedIncrement: {},
+  RequestedReset: {},
+});
+
+export const Counter = Program.define({
+  name: "Counter",
+  model: Model,
+  message: Message,
+}).make({
+  init: () => ({ count: 0 }),
+  update: ($, message) =>
+    Message.match(message, {
+      RequestedIncrement: () => $.set({ count: $.model.count + 1 }),
+      RequestedReset: () => $.set({ count: 0 }),
+    }),
+});
+```
+
+A presentation binds a Program to one toolkit. This one is for UIKit:
+
+```ts
+import * as UI from "@corescript/ui-uikit";
+import { Counter, Message } from "../shared/Counter";
+
+export const CounterView = UI.createView(Counter, (model) =>
+  UI.StackView()
+    .axis("vertical")
+    .spacing(24)
+    .children(
+      UI.Label().text(String(model.count)).font(UI.Font.system(48, "light")),
+      UI.Button().title("+").on("primaryAction", Message.RequestedIncrement()),
+      UI.Button().title("Reset").on("primaryAction", Message.RequestedReset()),
+    ),
+);
+```
+
+And this one is for the web:
+
+```ts
+import { button, createView, h1, section } from "@corescript/ui-dom";
+import { Counter, Message } from "../shared/Counter";
+
+export const CounterView = createView(Counter, (model) =>
+  section().children(
+    h1().children(String(model.count)),
+    button().on("click", Message.RequestedIncrement()).children("+"),
+    button().on("click", Message.RequestedReset()).children("Reset"),
+  ),
+);
+```
+
+The two views share the Program and nothing else. They use different controls and different events, and no rule says a UIKit screen and a web page must have the same structure. A message is named for what the user asked for, as in `RequestedIncrement`, and never for the gesture that asked, because a click on the web is a primary action in UIKit and a stepper in AppKit.
+
+These design choices make per-toolkit views workable at the scale of an SDK:
+
+- An element is a value. Building one creates no native object and needs no mounted component, so an ordinary function can return a reusable piece of interface. We expect a UIKit view to be checkable against a test host under Node, with no simulator.
+- The set of elements is open. Each control is imported from the package that wraps it, whether that is UIKit, MapKit, or a third-party SDK, and no central list of tags has to grow.
+- Message types accumulate upward. A button with a handler has the type of the message it sends, a container has the union of its children's, and `createView` checks that union against the Program's messages. A view cannot emit a message its Program does not handle.
+- Native controls enter through one adapter protocol. An element definition names the native object to create, how each property is applied and reset, how each event is observed and released, how children attach, and what is cleaned up when the element goes away. It is where platform declarations enter a view layer. The example below shows creation, two properties, and one event.
+
+```ts
+export const Button = Element.define({
+  name: "UIKit.UIButton",
+  create: () => UIButton.new(),
+  properties: {
+    title: (button, value: string | undefined) => {
+      button.setTitleForState(value ?? null, UIControlState.Normal);
+    },
+    enabled: (button, value: boolean | undefined) => {
+      button.enabled = value ?? true;
+    },
+  },
+  events: {
+    primaryAction: (button, emit) =>
+      Control.observe(button, UIControlEvents.PrimaryActionTriggered, () => emit(undefined)),
+  },
+});
+```
+
+Adapters reach a host through layers, so an application composes the controls it uses and a test replaces them. Each toolkit gets a host package.
+
+| Host | Toolkit | Priority |
+| --- | --- | --- |
+| `ui-dom`, `ui-ssr` | The DOM, and HTML rendered on a server | First-class |
+| `ui-uikit` | UIKit on iOS, iPadOS, tvOS, and visionOS | First-class |
+| `ui-appkit` | AppKit on macOS | First-class |
+| `ui-swiftui` | SwiftUI on every Apple platform | First-class |
+| `ui-android`, `ui-compose` | Android views and Jetpack Compose | Future direction |
+| `ui-winui` | WinUI 3 on Windows | Future direction |
+| `ui-tty` | Terminals | Future direction |
+
+UIKit, AppKit, and the DOM are trees of objects that a program creates and then mutates, and a host's adapters do exactly that. SwiftUI and Compose are declarative already, each with its own state, identity, and diffing, and how a presentation for them is written and hosted is the least settled part of this vision. Emitting Swift source is what makes generating SwiftUI view code an option. It is an [open question](#open-questions) and an early spike.
+
+A Program is also what an agent can verify without a screen. Its `update` is a pure function that a test calls directly, and a running app's messages and model can be read and driven from outside. Effect UI's developer tools already expose that over MCP, with tools that list instances, read and diff state, and, when enabled, dispatch messages. CoreScript UI keeps them.
+
+## Building it
+
+### What we build
+
+- The subset's definition and its diagnostics, delivered through the editor and a check command.
+- The compiler, which reads TypeScript and writes Swift source, with Kotlin and C# back ends later.
+- A kit per host language.
+- A declaration generator per platform SDK.
+- The `@corescript/*` libraries, CoreScript UI among them.
+
+We build no parser, type checker, language server, formatter, bundler, test runner, package registry, or source control. The first vision planned to build or fork most of them.
+
+### The first proof
+
+Before any of this is built broadly, one slice goes end to end as a prototype. A feature is written once as a Program with a service behind it. It runs and is tested under Node and in a browser with stock tools. Then it is compiled to Swift and presented by a native screen on an iPhone, through a view that calls at least one platform API by way of a generated declaration. Swapping the service, cancelling work in flight, and releasing a resource have to behave identically on both sides, judged by the same test. A feature that loads a list, fails, retries, and cancels is large enough. The prototype builds only as much compiler, kit, and library as that feature needs, and all of it may be thrown away. Its job is to test this vision's central claim before the work below begins.
+
+### Order of work
+
+We propose this order:
+
+1. The first proof, as a prototype that may be thrown away.
+2. The subset's rules and diagnostics, and the differential harness against Node that every later step is measured with.
+3. The compiler and the Swift kit, grown in the order the standard library needs them.
+4. The core of the standard library, held to upstream's tests on JavaScript and on Swift.
+5. The Apple declaration generator and the Apple platform services.
+6. CoreScript UI: Programs, the DOM and server hosts, then UIKit and AppKit, then SwiftUI.
+7. The wider library map, Kotlin with Android, and C# with Windows.
+
+Three spikes run beside the early steps, because they carry the most risk: lowering generators to Swift, reference cycles under Swift's reference counting, and a presentation written for SwiftUI.
+
+## Verification
+
+### Oracles
+
+Every claim of correctness needs something outside the implementation to compare against. Each part of CoreScript has one.
+
+| Claim | Oracle |
+| --- | --- |
+| Compiled Swift behaves as the JavaScript build does | The same program under Node, in differential cases, with every refusal declared |
+| The kit's built-ins match ECMAScript | test262, for exactly what the subset admits |
+| The standard library behaves as Effect does | Upstream's runtime tests, type tests, and documentation examples, run against the projection |
+| CoreScript UI behaves as Effect UI does where it claims to | Upstream's suites for `update`, views, and whole components |
+| A generated declaration matches the SDK | The host compiler for names and types, and the generator's own tests for what a compiler cannot see |
+| The projection is smaller and faster | Fixed consumers measured against upstream at a pinned version |
+
+nativescript-compiler shows why the oracle has to be broad. On its own 993 differential cases, written as typed TypeScript, 935 of the 939 Swift runs that are not declared refusals match Node. On test262, adapted mechanically, 58.2% of the tests its compiler accepts behave on Swift as JavaScript does, and 1,114 produce wrong output. Both numbers are honest and they measure different things. CoreScript reports both kinds for every component: how much of the surface exists, and how much of real use behaves correctly.
+
+An oracle is only useful while nobody quietly redefines it. Tests are never weakened and baselines never raised to make a change pass, and a known failure is a named entry with an owner and a cause, as it is in that compiler's suite.
+
+### Size and speed
+
+Smaller and faster are claims with a test. Each release of the projection is measured against upstream on fixed consumers: bytes under gzip and Brotli on the web, binary size and launch time on a phone, and time per operation on both. A projection that is neither smaller nor faster than upstream on those consumers has only compilability to show for its cost, and we would rather learn that early.
+
+### Agents
+
+The first vision planned a benchmark of agents that had never seen its language. We expect most of that risk to be gone, because agents have been trained on TypeScript and Effect, and the expectation is cheap to test. Two more claims need measuring with agents: that a refusal is cheap to recover from, counted in turns from the refusal to a passing build, and that a feature's second view on a second toolkit costs less than its first.
+
+One baseline needs no CoreScript at all: a precise specification plus an oracle, with agents regenerating native code for each platform. If that turns out to be as reliable as one shared implementation, CoreScript is solving a problem that has gone away.
+
+## Non-goals
+
+- CoreScript adds no syntax, changes no semantics, and does not fork the TypeScript checker.
+- It does not compile arbitrary TypeScript. Existing applications and most of npm are outside the subset, and a native target compiles only code written for it.
+- There is no shared view layer and no universal set of components.
+- A native app built with it contains no JavaScript engine.
+- NativeScript's runtime, its `@nativescript/core` view layer, and its declarations are not dependencies.
+- Neither is the `effect` package at run time.
+- Code stays in files under Git and packages stay on npm. We build no code store, source control system, or registry.
+
+## Open questions
+
+Each question ends with the answer we currently lean toward, where we have one.
+
+The subset:
+
+- Which escape hatches are refused outright, and which are allowed with a check at run time? The candidates are `any`, narrowing assertions, non-null assertions, and unchecked index access. We lean toward refusing all of them in authored code and decoding with a schema at every boundary, with `unknown` left available.
+- Are `async` and `await` in the subset? A promise starts when it is created and cannot be interrupted, Effect covers what it is used for, and admitting it obliges every kit to reproduce the ordering of promise jobs. We lean toward allowing promises only where a platform API that returns one is wrapped into an Effect.
+- How much of ECMAScript's built-in library does the kit carry? `Date`, `Intl`, and regular expressions are large, and Effect already offers `DateTime` and `Duration`. We lean toward admitting a built-in only once the kit passes test262 for it, and toward the library type wherever the model has one.
+- How does `number` meet host APIs that take `Int` or `CGFloat`, and how does a JavaScript string, which is a sequence of UTF-16 code units, meet Swift's `String`? nativescript-compiler converts numbers at each platform call and holds strings as Swift strings, refusing a literal with a lone surrogate. We have no leaning yet.
+- Does the subset refuse ambient input and output in shared code? Refusing `fetch`, `Date.now()`, `Math.random()`, and `console` there makes an Effect's requirements a complete account of what the code needs, and it is stricter than Effect itself. We lean toward refusing them.
+
+The compiler:
+
+- What reads the TypeScript, and what language is the compiler written in? nativescript-compiler is TypeScript on TypeScript's own compiler API. The first vision chose Rust on tsrs, a Rust port of the TypeScript compiler. We lean toward keeping Rust and using tsrs unmodified as a library, since the compiler needs the checker's types at every node and nothing in the subset requires changing the checker.
+- How do structural types and object identity compile to a nominal host? One object can be used as two unrelated interfaces with the same fields, a union such as `string | number` has no Swift type, and a tagged value compiled to a Swift enum loses the identity that `===` compares. nativescript-compiler generates a class per shape, falls back to access by name, and refuses conversions that would have to copy. We lean toward resolving shapes across the whole program as it does, generating an enum per union, and using value types only where the subset can show that identity is never observed.
+- What does a generator become in Swift? A state machine per generator body is the direct answer. It has to preserve `throw`, `return`, `finally`, interruption, and delegation through `yield*`, and its cost is paid at every step. We lean toward a state machine, tested against Node on those behaviors and measured against a hand-written equivalent before anything is built on it.
+- How are reference cycles collected on Swift? A weak back reference placed by the compiler can free a parent that a live child could still reach in JavaScript, so weak references alone change behavior. A cycle collector in the kit and rules in the subset that prevent the common cycles are the other candidates. We have no leaning yet.
+- Do an Effect's failure and requirement types survive into generated Swift? They are unions, which Swift cannot express, and TypeScript has already checked them. We lean toward erasing both and keeping the success type.
+- How does hand-written Swift call compiled CoreScript, and the reverse? Emitting source makes both possible, and a product with existing Swift code needs both to adopt CoreScript one module at a time. We lean toward `async throws` entry points generated for exported effects, and toward running the declaration generator over an app's own Swift modules.
+- Is one thread of execution enough for a native app, and how does it map onto Swift's concurrency? JavaScript's model keeps shared code free of data races, and it puts that code on the main thread beside the interface. An actor serializes access without promising JavaScript's order of jobs, so the kit needs a queue of its own. We lean toward keeping the model, with workers for heavy work, and toward measuring a long scrolling list before building on it.
+
+Platform declarations:
+
+- Are Apple's APIs spelled from their Objective-C selectors or from their Swift names, and how is an argument label written in TypeScript? Folding labels into the method name, as NativeScript does, and passing labeled arguments as an object literal are the candidates. We lean toward Swift names, because the generator has to read Swift's description of the SDK to reach SwiftUI at all, and have no leaning yet on labels.
+- What does assignment mean for a platform value type such as `CGRect`? Swift copies it and JavaScript would share it, and platform code has no JavaScript build to act as an oracle. We lean toward declaring platform value types as read-only, so that the difference cannot be observed.
+- How do Swift features with no TypeScript counterpart appear: protocols with associated types, result builders, property wrappers, and actors? We have no leaning yet, and SwiftUI depends on the first three.
+- Are platform declarations ambient, as NativeScript's are, or modules imported by name? Imports make per-framework loading explicit, and they need something for Node to load when a view is tested there. We lean toward imports, with an empty implementation published for test hosts.
+
+The libraries:
+
+- Where do package boundaries fall? Effect ships one package with module families inside it, and the map above splits those families into packages, which leaves the home of `Schema` and of every other module that two packages need undecided. We lean toward letting measured bundle size and checking time decide.
+- Can code written against upstream `effect` run on the projection? A bundler alias would do it for every module the projection covers. We lean toward offering the alias, proven by upstream's tests, and toward never running two Effect runtimes in one program.
+- Which upstream version does the projection track, and how closely? Effect 4 is a long-term support line. Effect UI's repository dates from November 2026, its packages are not yet on npm, and every declaration in it is marked experimental. We lean toward pinning one upstream version per release and running an API comparison against upstream in continuous integration.
+- Does the projection optimize JavaScript output as well, by compiling schemas to codecs, fusing pure steps, or compiling views ahead of time? Our measurements say the headroom is there. We lean toward an optional build step, added later, that no program needs to be correct.
+- How are Effect's declaration idioms compiled? A service, a tagged error, and a schema class are each written as a class that extends the result of a call. We lean toward a fixed set of declaration forms that the compiler recognizes in the projection's own packages, and toward refusing a class whose base is any other computed expression.
+- What happens to a function with two calling conventions when it is passed as a value? A direct call resolves statically to one of two functions, and a value has to answer both. We lean toward resolving every use the compiler can see and refusing the rest, with upstream's tests showing how often the rest occurs.
+
+CoreScript UI:
+
+- How is a presentation for SwiftUI or Compose written and hosted? SwiftUI views are value types assembled by result builders, with their own state and diffing. The candidates are element descriptions that the compiler turns into SwiftUI view code, and a host that drives SwiftUI from descriptions at run time. We lean toward generated view code fed by the Program's model.
+- How does a build choose a feature's view for a target? We lean toward the conditions that `package.json` imports and exports already support, since the type checker and every bundler resolve them today.
+- How does navigation that the platform performs first, such as a back swipe, stay in step with a Program's model? We lean toward Effect UI's design, where the route lives in the root model, with each native host reporting the platform's own navigation as a message.
+
+## Alternatives considered
+
+### A TypeScript dialect with its own tools
+
+The first vision made CoreScript a dialect: TypeScript's syntax with value types, enums with payloads, nominal protocols, checked casts, effect clauses, and actors, stored as content-addressed definitions with its own source control, command line, and package registry. Its own list of alternatives dismissed a strict subset in two sentences, because a subset "leaves no way to state failure or capabilities except by convention." Effect is that convention with a type checker behind it, and it removes the reason for the dialect.
+
+| | First vision | This vision |
+| --- | --- | --- |
+| Language | A dialect with new syntax and a forked checker | TypeScript, minus what cannot be compiled |
+| Failure and requirements | `throws` and `uses` clauses | The type parameters of an Effect |
+| Values and alternatives | Records, structs, and enums with payloads | Schemas and tagged unions |
+| Concurrency | Actors and isolation clauses | Fibers on one thread, and workers |
+| Native output | Machine code that follows Swift's ABI | Swift source |
+| Views | Markup in builder blocks | Element builders in plain TypeScript |
+| Code and packages | Content-addressed definitions, with source control and a registry of our own | Files in Git and packages on npm |
+
+The dialect's costs remain what they were: a forked checker to keep current with npm's typings, a parser and a printer for each addition, no training corpus, and TypeScript's compiler, language server, and editor support replaced by our own. The content-addressed codebase, the source control built on it, and the registry do not depend on a language, and this vision leaves them out.
+
+### NativeScript and its compiler as they are
+
+nativescript-compiler ships today, in alpha, with two apps in the App Store and on Google Play. We take its architecture as the reference: one shared semantic front, a back end per host language, refusals in a catalog, platform differences in a ledger, and Node as the oracle. We do not adopt it, because its goals differ from ours in ways its design follows from. It compiles NativeScript's own view layer, one set of components drawn with native controls, and we want each platform's views written against that platform's toolkit, SwiftUI and Compose included. It accepts existing applications, so its kit and its dynamic path carry the dynamic half of JavaScript, which a subset written for the purpose leaves out. And it reaches Effect by patching Effect's source text.
+
+### Depending on Effect itself
+
+Using the `effect` package directly would give compatibility for free and keep CoreScript inside Effect's community. It leaves the three needs behind the projection unmet. The implementation would have to be patched at every release to compile, its size on the web would be whatever upstream ships, and its types would stay shaped for JavaScript alone. We keep the API, the tests, and the idioms, and write the implementation.
+
+### Generating machine code
+
+The first vision's back end generated native code through LLVM, following Swift's ABI, and class files with Kotlin's metadata. That removes the host compiler from the build and gives full control of the output. It also means reimplementing whatever the host compiler does for its frameworks, including the bodies SwiftUI leaves for clients to compile and the rewrite Compose's plugin performs, and tracking each as its owner changes it. Emitting source gives those jobs back.
+
+### An embedded JavaScript engine
+
+Running shared code in JavaScriptCore, Hermes, or QuickJS works on the first day and makes every npm package available. It ships a second runtime and a second heap in every app. By nativescript-compiler's own measurements, dropping the engine took its benchmark app from 94.5 MB to 2.5 MB on Android and from 55.9 MB to 29.9 MB on iOS.
+
+### Kotlin Multiplatform
+
+Kotlin Multiplatform shares code across the platforms we care about and has years of production use. The code it generates for JavaScript and Wasm is less than optimal, and in our judgment Kotlin's defaults hide meaning that an agent has to carry in its head and a reviewer cannot see. Its views are either one Compose interface drawn the same way everywhere or a second language per platform.
+
+### One interface that runs everywhere
+
+Flutter and Compose Multiplatform draw one interface on every platform, and React Native maps one set of components onto native views. Effect UI's own native package takes the second route, with four elements over React Native's renderer. A single interface is the cheapest thing to build. It gives up each platform's conventions and capabilities, which principle 6 exists to keep.
+
+### Views written in Swift and Kotlin
+
+Shared code could end at an exported API, with each platform's views written by hand in its own language. That keeps three languages and three sets of idioms in every product, and an agent building one feature changes context once per platform. Emitting source keeps the option open for a single screen that needs it, because compiled CoreScript is an ordinary Swift module.
+
+### Regenerating each platform from a specification
+
+With agents, a precise specification and an oracle might be enough: regenerate the native code for each platform whenever the specification changes, and share nothing. This needs no language, subset, or compiler. It leaves the agreement between implementations to tests, which is the question a shared implementation answers by construction. CoreScript has to beat it, and [Verification](#agents) keeps it as the baseline.
+
+## Prior art
+
+CoreScript borrows more than it invents.
+
+- [nativescript-compiler](https://github.com/nstudio/nativescript-compiler) for compiling typed TypeScript to Swift and Kotlin source, the kit, the refusal catalog, the ledger of platform differences, and differential testing against Node.
+- [NativeScript](https://github.com/NativeScript/NativeScript) for platform SDKs exposed to TypeScript as generated declarations.
+- [Effect](https://github.com/Effect-TS/effect) for the programming model, the API, the tests that specify it, and the practice of shipping a guide for agents with each package.
+- [Effect UI](https://github.com/Effect-TS/ui) for components as Elm Architecture programs, the host contract, its test harnesses, and developer tools an agent can drive.
+- [The Elm Architecture](https://guide.elm-lang.org/architecture/) for the shape of an application.
+- Tanner Linsley's [Projecting React](https://tannerlinsley.com/posts/projecting-react) and Cloudflare's [vinext](https://blog.cloudflare.com/vinext/) for projection as a practice: a public API and its tests as the specification, and an implementation cut to its consumer.
+- [Static Hermes](https://github.com/facebook/hermes), [scriptc](https://github.com/vercel-labs/scriptc), and [Porffor](https://porffor.dev/) for compiling JavaScript and TypeScript ahead of time, and for testing each program against an engine.
+- Swift for symbol graphs and module interfaces that describe an SDK to tools, and Apple's API notes for facts about an API kept beside its declaration.
+- [ivi](https://github.com/localvoid/ivi) for compiling static view structure ahead of time, which a later optimizer for the web can borrow.
+- React Native and SwiftUI for the promise that one way of building interfaces can be learned once and applied to each platform natively.
+- The project's [first vision](https://github.com/corescript/evolution/blob/archive/dialect-vision/VISION.md) for the problem statement, six of these principles, and the rule that a compiler refuses a program before it computes a different value.
