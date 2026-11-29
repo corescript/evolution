@@ -83,12 +83,11 @@ Every definition in the codebase carries three facts about its behavior, compute
 The metadata is inferred for every definition, so it costs nothing to write. On exports it is written as clauses that the compiler requires and checks, so a public contract cannot change by accident.
 
 ```ts
-export async function loadCart(id: CartId): Promise<Cart>
-  throws(NotFound | NetworkError)
+export async function loadCart(id: CartId): Promise<Cart, NotFound | NetworkError>
   uses(network)
 {
-  const response = try await fetch(cartUrl(id))
-  return try parseCart(await response.text())
+  const body = try await fetchCartText(id)
+  return try parseCart(body)
 }
 ```
 
@@ -101,6 +100,8 @@ export async function loadCart(id: CartId): Promise<Cart>
 ### Failure
 
 A call that can throw must be marked, in one of three forms: `try f()` propagates the error, `try? f()` evaluates to `T | undefined`, and `try! f()` traps. The marker is required for two reasons. A stored codebase has one spelling per meaning. And a required marker makes a contract change loud: when a function starts throwing, its callers stop compiling and land on the list of things to update. With every throwing call marked and every `throws` clause known, `catch (e)` binds a real type where TypeScript gives `unknown`: the union of what the guarded block can throw.
+
+In [proposal 0001](proposals/0001-work-and-outcomes.md), `throws(E)` describes synchronous failure. An `async` function returns its failures in `Promise<T, E>`, even if it throws before its first `await`. Calling it gives the caller the promise; `try await` marks the point that observes rejection.
 
 ### Capabilities
 
@@ -470,7 +471,7 @@ Every claim of correctness needs something outside the implementation to compare
 
 Many choices in this document are claims about what agents read and write well, and CoreScript starts with no training corpus of its own. The claims and the effect of the missing corpus can both be measured. Give an agent that has never seen the language only its documentation and its tools, then compare the turns it takes to reach a passing build, and its defect rate, against TypeScript, Swift, and Kotlin on a fixed set of tasks. The tasks should include editing existing code as well as writing new code, and each run should be repeated with and without the agent-first tooling described above.
 
-Because code is stored as trees, a syntax variant costs a parser and a printer. The benchmark can therefore decide questions that would otherwise be settled by taste: tags with quoted text and plain control flow against JSX with marked control flow, the required `try`, the pipeline operator, and the default isolation of async functions. It can also test the claim behind the multi-toolkit model, by measuring how much faster an agent builds a feature's second view, on a second toolkit, than its first. We should build it early. It has not been run. Until it has, the claim that agents can work in a dialect they were not trained on rests on argument alone.
+Because code is stored as trees, a syntax variant costs a parser and a printer. The benchmark can therefore decide questions that would otherwise be settled by taste: tags with quoted text and plain control flow against JSX with marked control flow, the required `try`, and the default isolation of async functions. It can also test the claim behind the multi-toolkit model, by measuring how much faster an agent builds a feature's second view, on a second toolkit, than its first. We should build it early. It has not been run. Until it has, the claim that agents can work in a dialect they were not trained on rests on argument alone.
 
 The benchmark also has to beat a baseline that needs no new language at all: a precise specification plus an oracle, with agents regenerating native code for each platform. If that turns out to be as reliable as one shared implementation, CoreScript is solving a problem that has gone away.
 
@@ -560,6 +561,6 @@ CoreScript borrows more than it invents.
 - Swift for value semantics, the `as` and `try` families, typed throws, actors, result builders, the lessons of its macros and of its concurrency defaults, and the set of tools that ships around its compiler.
 - React Native and SwiftUI for the promise that one way of building interfaces can be learned once and applied to each platform natively.
 - SwiftUI and Jetpack Compose as the declarative toolkits that markup translates into, and the block virtual DOM technique for the imperative ones.
-- TC39 proposals for [records and tuples](https://github.com/tc39/proposal-record-tuple), [pattern matching](https://github.com/tc39/proposal-pattern-matching), [first-class protocols](https://github.com/tc39/proposal-first-class-protocols), [do expressions](https://github.com/tc39/proposal-do-expressions), the [pipeline operator](https://github.com/tc39/proposal-pipeline-operator), [decorators](https://github.com/tc39/proposal-decorators), [extractors](https://github.com/tc39/proposal-extractors), and enums.
+- TC39 proposals for [records and tuples](https://github.com/tc39/proposal-record-tuple), [pattern matching](https://github.com/tc39/proposal-pattern-matching), [first-class protocols](https://github.com/tc39/proposal-first-class-protocols), [do expressions](https://github.com/tc39/proposal-do-expressions), [decorators](https://github.com/tc39/proposal-decorators), [extractors](https://github.com/tc39/proposal-extractors), and enums.
 - [TSRX](https://tsrx.dev) and the [JSX 2.0 discussion](https://github.com/react/jsx/issues/65) for markup.
 - [The Elm Architecture](https://guide.elm-lang.org/architecture/) for the shape of an application.

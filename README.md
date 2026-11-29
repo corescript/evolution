@@ -18,12 +18,11 @@ Nothing here is implemented yet. This repository holds the design.
 An exported function states how it can fail and what it needs, and every call that can throw is marked. The syntax is illustrative.
 
 ```ts
-export async function loadCart(id: CartId): Promise<Cart>
-  throws(NotFound | NetworkError)
+export async function loadCart(id: CartId): Promise<Cart, NotFound | NetworkError>
   uses(network)
 {
-  const response = try await fetch(cartUrl(id))
-  return try parseCart(await response.text())
+  const body = try await fetchCartText(id)
+  return try parseCart(body)
 }
 ```
 
@@ -31,6 +30,7 @@ export async function loadCart(id: CartId): Promise<Cart>
 
 - [VISION.md](VISION.md) explains what CoreScript is for, states the eight principles the design follows, and describes the system around the language.
 - [DESIGN.md](DESIGN.md) describes the language itself.
+- [Proposal 0001: Work and outcomes in the standard library](proposals/0001-work-and-outcomes.md) specifies `Result`, `Promise`, `Effect`, `Stream`, `Exit`, and `Cause`, and when their use requires `try`.
 - [docs/](docs/) holds background: the application architecture, a guide to command lines built for agents, and a brief on what agents can build today.
 
 ## Status

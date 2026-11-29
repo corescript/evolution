@@ -54,7 +54,7 @@ Declaration files from npm keep tsc's semantics, and authored code gets CoreScri
 
 JavaScript objects have identity. Two objects with the same fields are different values, any holder of a reference can change the object, and no type says whether a function keeps or mutates what it was given. That is the wrong default for the data an application passes around. State, actions, effects, and messages between actors must be comparable, hashable, and safe to send without asking who else holds a reference.
 
-CoreScript adds value types with the syntax and semantics of TC39's withdrawn Records and Tuples proposal. `#{ x: 1, y: 2 }` is a record and `#[1, 2]` is a tuple. They hold only primitives, enum values, other records and tuples, and references to actors, so a value is immutable all the way down, and `===` compares content. Objects written with `{}`, arrays, and class instances keep the meaning they have in JavaScript.
+CoreScript adds value types with the syntax and semantics of TC39's withdrawn Records and Tuples proposal. `#{ x: 1, y: 2 }` is a record and `#[1, 2]` is a tuple. They hold only primitives, other records and tuples, references to actors, and enums whose payloads meet these same restrictions. A value is therefore immutable all the way down, and `===` compares content. Objects written with `{}`, arrays, and class instances keep the meaning they have in JavaScript.
 
 An actor reference inside a record is compared by identity. A record that holds one can cross between actors like any other. It cannot be serialized, so it cannot cross between client and server or be stored by compile-time code, and the compiler knows which records those are from their types.
 
@@ -118,7 +118,13 @@ const label = match (state) {
 
 `match` is an expression, and it must be exhaustive. Adding a case to `LoadState` stops every `match` that lacks it from compiling, which turns "find every place that handles this" from a search into a list of errors. The `is` operator tests a single pattern. Case patterns such as `LoadState.Loaded(let items)` resolve statically to the enum's declaration.
 
-Two smaller proposals come along because they make expressions compose. A `do { }` expression evaluates to its last expression, so a `match` arm can hold statements. The pipeline operator is pure desugaring that lets standalone functions chain the way methods do.
+An enum may carry a class instance, including an error or a resource handle. Value equality, hashing, transfer between actors, and serialization are each conditional on the payloads of every possible case. The rule applies to user-defined enums just as it does to the proposed standard [`Result`](proposals/0001-work-and-outcomes.md#result-and-the-payload-rule).
+
+A `do { }` expression evaluates to its last expression, so a `match` arm can hold statements.
+
+## Extensions
+
+A native `extension` adds methods to an existing type, as in Swift. The methods use ordinary dot syntax and are available on subtypes wherever the extension is in scope. For example, `updates.take(1).map(f)` can call a `Stream` extension first and an `Effect` extension second. The compiler resolves both calls without mutating a JavaScript prototype. Method chaining needs no pipeline operator.
 
 ## Protocols
 
@@ -173,6 +179,8 @@ A trap is a bug in the program, and it sits deliberately outside the error syste
 
 Three clauses state what a function's body can do: `throws(E)`, `uses(C)`, and `isolated(A)`. [VISION.md](VISION.md#effect-metadata) describes them and what the system does with them. They are inferred for every definition, and they are required and checked on exports. A call that can throw is marked with `try`, `try?`, or `try!`, parallel to the three casts.
 
+[Proposal 0001](proposals/0001-work-and-outcomes.md) puts asynchronous failures on the promise and reserves `throws` for a call that can fail before returning. It also specifies `try yield` for running fallible work and `for try await` for consuming a fallible stream.
+
 ## Actors and isolation
 
 CoreScript's concurrency model is the actor model as Swift implements it. An `actor` declares isolated state. Code inside the actor runs serially and reads that state synchronously; code outside reaches it with `await`. The definition is about isolation and says nothing about threads. Where an actor runs is the business of an executor: on native targets actors share a thread pool, and on the web many actors can share one web worker. Changing that placement changes no signature.
@@ -181,7 +189,7 @@ CoreScript's concurrency model is the actor model as Swift implements it. An `ac
 actor Session {
   private token: Token | undefined
 
-  async refresh(): Promise<Token> throws(AuthError) uses(network) {
+  async refresh(): Promise<Token, AuthError> uses(network) {
     this.token = try await requestToken()
     return this.token
   }
@@ -190,7 +198,7 @@ actor Session {
 const token = try await session.refresh()
 ```
 
-Only immutable data crosses between actors: records, tuples, primitives, enum values, and references to actors. Passing a mutable object or a closure across is a compile error. Values make message passing cheap, and they make the rule simple enough to check from types alone. The same rule covers the boundary between client and server.
+Only immutable data crosses between actors: records, tuples, primitives, references to actors, and enums whose possible payloads can all cross. Passing a mutable object or a closure across is a compile error, even inside an enum. Values make message passing cheap, and the compiler checks the rule from types alone. Crossing between client and server additionally requires serialization.
 
 There is a predefined main actor. Top-level mutable bindings belong to it, which gives ordinary single-threaded code the meaning it has today and makes any other actor `await` to touch them. Platform toolkits that must be called on the main thread, such as UIKit and Android's views, are imported as isolated to it.
 
@@ -292,7 +300,7 @@ Each question ends with the answer we currently lean toward. Questions about the
 
 Error handling:
 
-- How is a block that handles errors written? With `try` as the marker on each throwing call, JavaScript's statement reads `try { const cart = try loadCart(id) } catch (e) { }`. Swift has the same marker and spells the block `do { } catch { }`. CoreScript already has `do { }` as an expression, so a `do` with a `catch` clause would be that construct with a handler attached, and it would yield a value. The parser can tell it from `do { } while` by the keyword after the block. We lean toward `do { } catch { }`, with JavaScript's `try { }` block rejected by a diagnostic that names the replacement, and toward letting the benchmark overrule that.
+- [Proposal 0001](proposals/0001-work-and-outcomes.md#checked-failure-at-the-point-of-use) proposes JavaScript's `try { }` statement with ordered, typed `catch` clauses. This leaves `do { }` as an expression and keeps the `try` marker on each fallible operation.
 
 Absence:
 
@@ -303,13 +311,7 @@ Enum payloads:
 - Are a payload's fields named, positional, or either? We lean toward a case declared like a parameter list, constructed like a call, and matched by position, with the names becoming labels on other platforms as parameter names do.
 - May an enum declare methods, getters, and statics, as a struct can? We lean toward yes.
 - May one enum mix cases that carry payloads with cases that have numeric or string values? We lean toward no.
-- May a payload hold a class instance? We lean toward the rule for records, so that every enum value is comparable and can cross between actors.
 - May an enum be generic, as in `Option<T>`, and recursive? We lean toward yes to both, with the compiler boxing a recursive payload.
-
-The pipeline operator:
-
-- Does it ship in the first version? It is the least necessary addition. We lean toward measuring it in the benchmark first.
-- If it ships, which token names the piped value? TC39's placeholder `%` reads as the remainder operator, and `#` and `@` already begin records, tuples, builder blocks, and decorators here. We have no leaning yet.
 
 Deriving decorators:
 
