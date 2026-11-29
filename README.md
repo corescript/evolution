@@ -51,10 +51,6 @@ This file is what Node and a browser load, and what the compiler turns into Swif
 - [VISION.md](VISION.md) explains what CoreScript is for, states the eight principles the design follows, and describes each part: the subset, the compiler, the platform declarations, Node's modules, the libraries, and CoreScript UI. It ends with open questions and the alternatives we considered.
 - [proposals/](proposals/) is empty. Each concrete design will be proposed and reviewed there.
 
-## History
-
-This is the project's second direction. The first was a dialect of TypeScript with its own syntax, compiler, content-addressed codebase, source control, and package registry. It was set aside on 2026-11-29 and is preserved, with its one draft proposal, at the [`archive/dialect-vision`](https://github.com/corescript/evolution/tree/archive/dialect-vision) tag. [VISION.md](VISION.md#a-typescript-dialect-with-its-own-tools) records why.
-
 ## Status
 
 The project is at the design stage. The first release targets JavaScript and Apple platforms, and [VISION.md](VISION.md#order-of-work) proposes the order of work.
