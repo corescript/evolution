@@ -9,6 +9,7 @@ Nothing here is implemented yet. This repository holds the vision, and it will h
 - A strict subset of TypeScript. A CoreScript program is an ordinary TypeScript program that every TypeScript tool accepts, written without the features that only a JavaScript engine can run.
 - A compiler from that subset to Swift source, with Kotlin and C# to follow. The app that ships contains no JavaScript engine. On the web and on servers the same source runs as JavaScript.
 - TypeScript declarations generated from each platform's SDK, so that platform APIs are used exactly as they exist on the platform.
+- Node's built-in modules on every native target, as many as each platform allows, each implemented over the platform's own APIs.
 - The Effect programming model as the standard library, in first-party `@corescript/*` packages that keep Effect's API and replace its implementation.
 - CoreScript UI, in which a feature's behavior is one shared program and its view is written once per toolkit.
 
@@ -47,7 +48,7 @@ This file is what Node and a browser load, and what the compiler turns into Swif
 
 ## Documents
 
-- [VISION.md](VISION.md) explains what CoreScript is for, states the eight principles the design follows, and describes each part: the subset, the compiler, the platform declarations, the libraries, and CoreScript UI. It ends with open questions and the alternatives we considered.
+- [VISION.md](VISION.md) explains what CoreScript is for, states the eight principles the design follows, and describes each part: the subset, the compiler, the platform declarations, Node's modules, the libraries, and CoreScript UI. It ends with open questions and the alternatives we considered.
 - [proposals/](proposals/) is empty. Each concrete design will be proposed and reviewed there.
 
 ## History
