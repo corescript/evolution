@@ -19,7 +19,7 @@ These run beside the early steps, because they carry the most risk.
 - Generators: the runtime library's protocols and the compiler's state machines, tested against Node on `throw`, `return`, `finally`, and delegation through `yield*`.
 - The cycle collector on Swift, on the two assumptions the vision states: reference counts from `swift_retainCount` and `CFGetRetainCount`, and closures printed as objects with their captures as fields.
 - The runtime that hosts SwiftUI, measured against SwiftUI written by hand on a long list.
-- How the compiler reads the checker's types: TypeScript 7.1's API against tsrs's crates, measured on a real project.
+- CoreScript's build of tsrs: the smallest patch set that serves the compiler and the diagnostics, starting from Effect's, with reading types in process measured against TypeScript 7.1's API on a real project.
 
 ## Surveys
 
