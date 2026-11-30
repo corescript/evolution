@@ -17,7 +17,7 @@ This is the order in which we propose to build what [VISION.md](VISION.md) descr
 These run beside the early steps, because they carry the most risk.
 
 - Generators: the runtime library's protocols and the compiler's state machines, tested against Node on `throw`, `return`, `finally`, and delegation through `yield*`.
-- The cycle collector on Swift: where reference counts come from, and how a closure's captures are traced.
+- The cycle collector on Swift, on the two assumptions the vision states: reference counts from `swift_retainCount` and `CFGetRetainCount`, and closures printed as objects with their captures as fields.
 - The runtime that hosts SwiftUI, measured against SwiftUI written by hand on a long list.
 - How the compiler reads the checker's types: TypeScript 7.1's API against tsrs's crates, measured on a real project.
 
