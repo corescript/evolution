@@ -187,7 +187,7 @@ Swift's rules have no formal specification to prove any of this against, so the 
 NativeScript exposes platform SDKs to TypeScript as generated declarations, and its [9.1 announcement](https://blog.nativescript.org/nativescript-9-1-announcement/) states the idea in two sentences: "NativeScript's model has never had a bridge to author. iOS and Android APIs are exposed to TypeScript directly, through declarations generated from the platform SDKs, and the runtime marshals the call." CoreScript keeps the declarations and removes the runtime. The compiler writes the call.
 
 ```ts
-import { UIButton, UIControl } from "@corescript/sdk-apple/UIKit";
+import { UIButton, UIControl } from "@corescript/sdk-ios/UIKit";
 
 const button = new UIButton();
 button.setTitle("Save", { for: UIControl.State.normal });
@@ -204,6 +204,8 @@ The names are Swift's. A declaration is spelled as Swift spells it, an argument 
 
 The module in that import holds UIKit's own declarations and nothing more. It sits one layer beneath CoreScript UI. `@corescript/ui-uikit`, the package a feature's view imports, is a library written against these declarations, as the Apple implementation of a service is.
 
+Declarations come in one package for each platform's SDK, which is how Apple ships them: `@corescript/sdk-ios/UIKit`, `@corescript/sdk-tvos/UIKit`, `@corescript/sdk-macos/AppKit`. A framework with one name is not one API. UIKit has 11,895 public symbols in the iOS 27.2 SDK, and 3,594 of them, 30.2%, do not exist in the tvOS SDK. With a package per platform, an API that a platform lacks is absent from the types, and the stock type checker refuses the call. Code written for several Apple platforms imports a framework through a `package.json` condition and is checked once for each of them.
+
 The declarations are generated from what each platform publishes about itself: Swift's symbol graphs and module interfaces together with Clang's reading of C and Objective-C headers on Apple platforms, class files and Kotlin metadata on Android, and Windows metadata files for WinRT. A Swift package or a Gradle dependency goes through the same generator, so a third-party SDK is used the same way as the platform's own.
 
 NativeScript's own declarations cannot serve. Its generator reads the SDK as Objective-C, because its runtime calls through the Objective-C runtime, and an API that exists only in Swift never appears. None of the 197 framework files in `@nativescript/types-ios` describes SwiftUI, and NativeScript's [SwiftUI plugin](https://docs.nativescript.org/plugins/swift-ui) reaches a view through a provider written by hand in Swift, registered under a string, and fed an untyped dictionary. Emitting Swift removes the cause: any API that Swift code can call can be declared and compiled against.
@@ -214,7 +216,7 @@ A declaration file cannot say everything the compiler needs. Whether a type is a
 
 A platform value type such as `CGRect` is declared read-only. Swift copies such a value on assignment where JavaScript would share it, and platform code has no JavaScript build to act as an oracle. With no way to change one in place, the difference cannot be observed.
 
-The surface is large. NativeScript's UIKit declarations run to 44,940 lines, and its merged declarations for Android API levels 21 through 37 run to 211,161. Declarations are therefore split by framework, each one a module of its own, so a project pays checking time only for the frameworks it imports. Each module also ships a stand-in for Node to load, so that a view can be tested there against a test host.
+The surface is large. NativeScript's UIKit declarations run to 44,940 lines, and its merged declarations for Android API levels 21 through 37 run to 211,161. Within a platform's package, declarations are therefore split by framework, each one a module of its own, so a project pays checking time only for the frameworks it imports. Each module also ships a stand-in for Node to load, so that a view can be tested there against a test host.
 
 Only platform code imports them: a UIKit view, the adapter for a native control, the Apple implementation of a service. Shared code reaches the platform through services and through Node's modules, described in the next two sections. For an agent the arrangement is cheap to learn. The same NativeScript announcement reports a study by Agent Tokenomics in which an agent with typed access to platform APIs spent 52.8K output tokens on its first native feature and 15.4K on its second, because the pattern carried over.
 
@@ -430,7 +432,7 @@ These design choices make per-toolkit views workable at the scale of an SDK:
 - Native controls enter through one adapter protocol. An element definition names the native object to create, how each property is applied and reset, how each event is observed and released, how children attach, and what is cleaned up when the element goes away. It is where platform declarations enter a view layer. The example below is the kind of code that `@corescript/ui-uikit` is made of, and it shows creation, two properties, and one event. A feature's view imports the element and reaches UIKit's declarations only to define an element of its own.
 
 ```ts
-import { UIButton, UIControl } from "@corescript/sdk-apple/UIKit";
+import { UIButton, UIControl } from "@corescript/sdk-ios/UIKit";
 import { Element } from "@corescript/ui";
 import { Control } from "@corescript/ui-uikit";
 
