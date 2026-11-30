@@ -244,8 +244,7 @@ These modules are for compatibility. A product's own shared code uses the servic
 Shared code in CoreScript is written in the style of [Effect](https://github.com/Effect-TS/effect). A function that does work returns a description of that work, typed `Effect<Success, Failure, Requirements>`: what it produces, how it can fail, and which services it needs. Nothing runs until a runtime is asked to run the description.
 
 ```ts
-import { Context, Effect } from "@corescript/std";
-import { Schema } from "@corescript/schema";
+import { Context, Effect, Schema } from "@corescript/std";
 
 export interface Cart {
   readonly id: string;
@@ -257,9 +256,11 @@ export class CartNotFound extends Schema.TaggedError<CartNotFound>()("CartNotFou
   id: Schema.String,
 }) {}
 
-export class CartStore extends Context.Service<CartStore, {
+export interface CartStore {
   find(id: string): Effect.Effect<Cart | undefined, StoreError>;
-}>()("shop/CartStore") {}
+}
+
+export const CartStore = Context.Service<CartStore>("shop/CartStore");
 
 export const loadCart = Effect.fn("loadCart")(function* (id: string) {
   const store = yield* CartStore;
@@ -269,7 +270,7 @@ export const loadCart = Effect.fn("loadCart")(function* (id: string) {
 });
 ```
 
-TypeScript infers that `loadCart` returns `Effect<Cart, CartNotFound | StoreError, CartStore>`. A dialect would need a `throws` clause, a `uses` clause, and a checker of its own to say and enforce that. Here the stock checker does both. The two failures appear in the type of everything that calls `loadCart` until something handles them, and a program that runs it without providing a `CartStore` does not compile. The sample is Effect 4's own idiom with the import paths changed.
+TypeScript infers that `loadCart` returns `Effect<Cart, CartNotFound | StoreError, CartStore>`. A dialect would need a `throws` clause, a `uses` clause, and a checker of its own to say and enforce that. Here the stock checker does both. The two failures appear in the type of everything that calls `loadCart` until something handles them, and a program that runs it without providing a `CartStore` does not compile. Every declaration in the sample is one that Effect 4 documents, with the import path changed. The service is written in the function style, which Effect offers beside a class to extend.
 
 Beyond the type, the model supplies what a shared application needs and TypeScript alone leaves to convention:
 
@@ -296,16 +297,18 @@ It should be faster wherever the cost is implementation and the contract allows 
 
 Compatibility is the default, and deviation is recorded. For every module the projection covers, names, signatures, and observable behavior match upstream at a pinned version, and upstream's own tests, run against the projection, are the judge. A place where the projection differs on purpose is an entry in a published list, with its reason. We expect the list to be short and of three kinds: an API that exists only to serve a dynamic pattern the subset refuses, a type the host languages cannot express, and a capability that one application's build leaves out to save size, such as tracing in a production web bundle. The third kind never shrinks the libraries, which remain the whole first-party surface, and it has a hard rule. A capability that a build omits is absent from its types or refused at build time. Cancellation, a finalizer, or a validation never becomes a call that silently does nothing.
 
-Compatibility with the host languages shapes the implementation and leaves the API alone. Where `dual` inspects `arguments`, the projection declares the same two signatures, and the compiler picks one of two functions at each direct call. A `dual` function passed as a value is the harder case and an open question. A struct declared with a schema has known fields, so it can compile to a Swift type with stored properties.
+Each release of the projection pins one version of Effect 4, and continuous integration compares the two APIs. Effect UI is younger. Its repository dates from November 2026, its packages are not yet on npm, and every declaration in it is marked experimental, so its projection follows a moving target for now. Code written against upstream `effect` should run on the projection as well. A bundler alias from each upstream package to its projection does that for every module the projection covers, upstream's tests are the proof, and two Effect runtimes never run in one program.
+
+Compatibility with the host languages shapes the implementation and leaves the API alone. Where `dual` inspects `arguments`, the projection declares the same two signatures, and the compiler picks one of two functions at each direct call. A `dual` function passed as a value is the harder case. The compiler resolves every use it can see and refuses the rest, and upstream's tests will show how often the rest occurs. A struct declared with a schema has known fields, so it can compile to a Swift type with stored properties.
 
 ### The libraries
 
-The projection covers Effect's packages and goes past them.
+The projection covers Effect's packages and goes past them. Package boundaries follow Effect's own, so that an alias from an upstream package to its projection is one line. `@corescript/std` mirrors `effect`, with the module families that ship inside it at the same subpaths, and each `@effect/*` package has a `@corescript/*` package of the same name.
 
 | Family | Examples | Relation to Effect |
 | --- | --- | --- |
-| Standard library | `@corescript/std`: `Effect`, `Context`, `Layer`, `Scope`, `Stream`, `Schedule`, `Option`, `Result`, `Data`, `Match`, `DateTime`, `Config`, `Logger` | Projects the core of the `effect` package |
-| Application infrastructure | `schema`, `http`, `http-api`, `rpc`, `sql`, `cluster`, `workflow`, `ai`, `cli` | Projects module families that ship inside `effect` |
+| Standard library | `@corescript/std`: `Effect`, `Context`, `Layer`, `Scope`, `Stream`, `Schedule`, `Schema`, `Option`, `Result`, `Data`, `Match`, `DateTime`, `Config`, `Logger` | Projects the root of the `effect` package |
+| Application infrastructure | `@corescript/std/http`, and likewise `http-api`, `rpc`, `sql`, `cluster`, `workflow`, `workers`, `ai`, `cli` | Projects the module families that ship inside `effect`, at the same subpaths |
 | Platform services | `platform-browser`, `platform-node`, `platform-bun`, `platform-cloudflare`, `platform-apple`, `platform-android`, `platform-windows` | Projects four of Effect's platform packages and adds the native ones |
 | Drivers and providers | `sql-pg`, `sql-d1`, `sql-sqlite-apple`, `ai-anthropic`, `ai-openai`, `chat-slack` | Projects Effect's and adds SQLite drivers for native platforms |
 | User interfaces | `ui`, `ui-kit`, `ui-devtools`, and one host per toolkit | Projects Effect UI, with native hosts that are new |
@@ -329,8 +332,8 @@ A Program holds the model, the messages, the state transitions, the commands, qu
 
 ```ts
 import { Program } from "@corescript/machine";
+import { Schema } from "@corescript/std";
 import { UiSchema } from "@corescript/ui";
-import { Schema } from "@corescript/schema";
 
 export const Model = Schema.Struct({
   count: Schema.Number,
@@ -537,12 +540,7 @@ The compiler:
 
 The libraries:
 
-- Where do package boundaries fall? Effect ships one package with module families inside it, and the map above splits those families into packages, which leaves the home of `Schema` and of every other module that two packages need undecided. We lean toward letting measured bundle size and checking time decide.
-- Can code written against upstream `effect` run on the projection? A bundler alias would do it for every module the projection covers. We lean toward offering the alias, proven by upstream's tests, and toward never running two Effect runtimes in one program.
-- Which upstream version does the projection track, and how closely? Effect 4 is a long-term support line. Effect UI's repository dates from November 2026, its packages are not yet on npm, and every declaration in it is marked experimental. We lean toward pinning one upstream version per release and running an API comparison against upstream in continuous integration.
-- Does the projection optimize JavaScript output as well, by compiling schemas to codecs, fusing pure steps, or compiling views ahead of time? Our measurements say the headroom is there. We lean toward an optional build step, added later, that no program needs to be correct.
-- How are Effect's declaration idioms compiled? A service, a tagged error, and a schema class are each written as a class that extends the result of a call. We lean toward a fixed set of declaration forms that the compiler recognizes in the projection's own packages, and toward refusing a class whose base is any other computed expression.
-- What happens to a function with two calling conventions when it is passed as a value? A direct call resolves statically to one of two functions, and a value has to answer both. We lean toward resolving every use the compiler can see and refusing the rest, with upstream's tests showing how often the rest occurs.
+- Which spelling of Effect's declarations does CoreScript teach? Upstream documents two for a service: a key made by calling `Context.Service` with a name, and a class that extends the result of such a call. Its guide for agents calls the class "the default way", and its own source extends `Context.Service` 227 times. A tagged error has only class forms, extended 244 times there. A schema is nearly always a call assigned to a constant, with `Schema.Struct` called 718 times against 65 classes that extend `Schema.Class`. The compiler has to recognize every documented form, because code written against upstream uses them all, and it refuses a class whose base is any other computed expression. We lean toward the function spelling in our own packages and guide wherever upstream documents one, which leaves tagged errors as classes.
 
 CoreScript UI:
 
