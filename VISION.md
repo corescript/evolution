@@ -187,7 +187,7 @@ Swift's rules have no formal specification to prove any of this against, so the 
 NativeScript exposes platform SDKs to TypeScript as generated declarations, and its [9.1 announcement](https://blog.nativescript.org/nativescript-9-1-announcement/) states the idea in two sentences: "NativeScript's model has never had a bridge to author. iOS and Android APIs are exposed to TypeScript directly, through declarations generated from the platform SDKs, and the runtime marshals the call." CoreScript keeps the declarations and removes the runtime. The compiler writes the call.
 
 ```ts
-import { UIButton, UIControl } from "@corescript/apple/UIKit";
+import { UIButton, UIControl } from "@corescript/sdk-apple/UIKit";
 
 const button = new UIButton();
 button.setTitle("Save", { for: UIControl.State.normal });
@@ -201,6 +201,8 @@ button.isEnabled = false
 ```
 
 The names are Swift's. A declaration is spelled as Swift spells it, an argument label is a key in an object literal that follows the unlabeled arguments, and each framework is a module imported by name. NativeScript's declarations are ambient and take their names from Objective-C selectors, as in `setTitleForState`. The generator has to read Swift's description of the SDK to reach SwiftUI at all, so Swift's names are the ones it has for every API. The requirement behind the spelling is fixed: each declaration corresponds to exactly one platform declaration, so a use in TypeScript becomes one expression in the host language, and nothing is wrapped, renamed by hand, or reduced to what several platforms share.
+
+The module in that import holds UIKit's own declarations and nothing more. It sits one layer beneath CoreScript UI. `@corescript/ui-uikit`, the package a feature's view imports, is a library written against these declarations, as the Apple implementation of a service is.
 
 The declarations are generated from what each platform publishes about itself: Swift's symbol graphs and module interfaces together with Clang's reading of C and Objective-C headers on Apple platforms, class files and Kotlin metadata on Android, and Windows metadata files for WinRT. A Swift package or a Gradle dependency goes through the same generator, so a third-party SDK is used the same way as the platform's own.
 
@@ -425,10 +427,10 @@ These design choices make per-toolkit views workable at the scale of an SDK:
 - An element is a value. Building one creates no native object and needs no mounted component, so an ordinary function can return a reusable piece of interface. We expect a UIKit view to be checkable against a test host under Node, with no simulator.
 - The set of elements is open. Each control is imported from the package that wraps it, whether that is UIKit, MapKit, or a third-party SDK, and no central list of tags has to grow.
 - Message types accumulate upward. A button with a handler has the type of the message it sends, a container has the union of its children's, and `createView` checks that union against the Program's messages. A view cannot emit a message its Program does not handle.
-- Native controls enter through one adapter protocol. An element definition names the native object to create, how each property is applied and reset, how each event is observed and released, how children attach, and what is cleaned up when the element goes away. It is where platform declarations enter a view layer. The example below shows creation, two properties, and one event.
+- Native controls enter through one adapter protocol. An element definition names the native object to create, how each property is applied and reset, how each event is observed and released, how children attach, and what is cleaned up when the element goes away. It is where platform declarations enter a view layer. The example below is the kind of code that `@corescript/ui-uikit` is made of, and it shows creation, two properties, and one event. A feature's view imports the element and reaches UIKit's declarations only to define an element of its own.
 
 ```ts
-import { UIButton, UIControl } from "@corescript/apple/UIKit";
+import { UIButton, UIControl } from "@corescript/sdk-apple/UIKit";
 import { Element } from "@corescript/ui";
 import { Control } from "@corescript/ui-uikit";
 
