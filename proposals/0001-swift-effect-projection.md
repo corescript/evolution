@@ -15,7 +15,9 @@ supersedes: []
 * **Repository:** `github:corescript/core-effect-swift`
 * **Target:** Swift 6.4+ (`swift-tools-version: 6.4`; macOS, iOS, tvOS, visionOS, watchOS, Linux)
 * **Pinned Upstream Specification:** `effect@4.1.7` (commit `ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`, `Effect-TS/effect`)
-* **Companion Proposal:** [Proposal 0002: TypeScript-First Effect Projection](0002-typescript-effect-projection.md) (`github:corescript/core-effect-ts`)
+* **Companion & Sibling Projections:**
+  * [Proposal 0002: TypeScript-First Effect Projection](0002-typescript-effect-projection.md) (`github:corescript/core-effect-ts`) — JS/TS runtime and CoreScript `@corescript/std` contract.
+  * [Rust-First Effect Projection](https://github.com/corescript/core-effect-rs/blob/main/proposals/0001-rust-effect-projection.md) (`github:corescript/core-effect-rs`) — Rust 2024 / Tokio projection (`core_effect` facade over `effect_rt`, `effect_std`, `effect_macros`, `effect_testing`), governed independently in its own repository because CoreScript does not currently plan to target Rust.
 * **Implementation:** Pending
 
 ## Introduction
@@ -27,11 +29,11 @@ This proposal specifies a **Swift-first projection of Effect 4** (`CoreEffect`, 
 
 Writing Swift applications against this projection now lets us validate the architecture on real products and makes migrating those applications to CoreScript mechanical, because the architecture, service boundaries, typed failures, statically checked requirements, resource lifetimes, and runtime semantics are already identical.
 
-### Relationship to `VISION.md`
+### Relationship to `VISION.md` and Sibling Projections
 
 This proposal follows Principles 3–8 of [VISION.md](../VISION.md) and introduces two deliberate refinements to the initial sketch there:
 
-1. **Native Swift ownership of `@corescript/std`'s Effect core.** `VISION.md` sketched `@corescript/std` as TypeScript compiled to Swift by the CoreScript compiler. Instead, this proposal owns the Swift implementation of the Effect core natively in Swift (`github:corescript/core-effect-swift`), while [Proposal 0002](0002-typescript-effect-projection.md) (`github:corescript/core-effect-ts`) owns the TypeScript/JavaScript projection for web and server targets. Both projections are held to the same pinned upstream `effect@4.1.7` oracle. This simplifies the compiler, eliminates translating Effect's own runtime machinery through TypeScript, and makes the library directly usable in hand-written Swift today.
+1. **Native Swift ownership of `@corescript/std`'s Effect core.** `VISION.md` sketched `@corescript/std` as TypeScript compiled to Swift by the CoreScript compiler. Instead, this proposal owns the Swift implementation of the Effect core natively in Swift (`github:corescript/core-effect-swift`), while [Proposal 0002](0002-typescript-effect-projection.md) (`github:corescript/core-effect-ts`) owns the TypeScript/JavaScript projection and compiler intrinsic manifest (`corescript-intrinsics.json`) for web and server targets. Alongside them, `github:corescript/core-effect-rs` applies the exact same two-layer architecture (`effect_rt` + `effect_std` / `effect_macros` / `effect_testing`, distributed via `core_effect`) to Rust and Tokio; because CoreScript does not currently plan to target Rust, `core-effect-rs` is governed independently in its own repository while staying semantically aligned. All three projections pin the same upstream `effect@4.1.7` oracle (`ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`) and share cross-runtime behavioral parity. This simplifies the compiler, eliminates translating Effect's own runtime machinery through TypeScript, and makes the architecture consistent across Swift, TypeScript, and Rust today.
 2. **Fibers built directly on Swift Structured Concurrency.** Rather than building a custom bytecode/interpreter fiber loop in Swift, fibers run directly on Swift Concurrency (`Task`, `TaskGroup`, `TaskLocal`, and custom `SerialExecutor` / `TaskExecutor`), paired with a synchronous stack-safe trampoline for pure steps and Swift macros (`#effect` / `#yield` / `@EffectFn`) that lower sequential code without Swift `async` suspension overhead. CoreScript's single-threaded JavaScript execution order is preserved by running compiled CoreScript domains on a deterministic FIFO `SerialExecutor` / `TaskExecutor`.
 
 ### Scope
@@ -1077,9 +1079,9 @@ Per Principle 8 (*Project the API, own the implementation*), compatibility with 
 
 The implementing agent executes inside `github:corescript/core-effect-swift`, treats upstream `effect@4.1.7` (`ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`) as the behavioral oracle, and must satisfy all five verification gates:
 
-### 1. Upstream Effect 4.1.7 Behavioral Test Suite (Swift Testing)
+### 1. Upstream Effect 4.1.7 Behavioral Test Suite & Cross-Runtime Conformance (Swift Testing)
 
-Port and pass core behavioral test cases from Effect 4.1.7's runtime test suite across every module in scope:
+Port and pass core behavioral test cases from Effect 4.1.7's runtime test suite across every module in scope, and execute the shared cross-runtime conformance scenarios from `github:corescript/core-effect-conformance` (shared across `core-effect-swift`, `core-effect-ts`, and `core-effect-rs`, verified against pinned `effect@4.1.7`):
 * **`Cause` & `Exit`:** flat `reasons` ordering, `combine`, `mapError` preserving `Die`/`Interrupt`, recovery rules (`Fail + Interrupt` recoverable vs. `Fail + Die` bypassing typed `catch`/`retry`), `sandbox`/`unsandbox`.
 * **`Effect` & `Fiber`:** lazy evaluation, stack safety (100,000+ chained `flatMap`s and trampoline loops without stack overflow), `forkChild` parent-exit supervision, `forkScoped`/`forkIn`, `forkDetach`, `uninterruptible`/`interruptible`/`uninterruptibleMask` nested restoration, `disconnect`, `ensuring`/`onExit`/`onInterrupt`/`onError` ordering, `acquireUseRelease` release guarantees under failure/defect/interruption, `Effect.all` & `Effect.race` sibling interruption and bounded concurrency.
 * **`Scope`:** LIFO finalizer ordering, finalizer registration on an already-closed scope running immediately, `.sequential`/`.parallel`/`.parallelN` strategies, combined causes across failing finalizers.
@@ -1141,10 +1143,10 @@ Having CoreScript compile directly to the high-level `Effect<Success, Failure, R
 
 ## Future Directions
 
-Follow-up proposals will build directly on `CS-0001` (alongside its TypeScript counterpart, [Proposal 0002](0002-typescript-effect-projection.md)):
+Follow-up proposals will build directly on `CS-0001`, alongside its companion TypeScript projection ([Proposal 0002](0002-typescript-effect-projection.md), `github:corescript/core-effect-ts`) and sibling Rust projection (`github:corescript/core-effect-rs`):
 
 * **`Stream`, `Sink`, and `Channel`:** Effect 4 pull-based streaming (`Pull`, `Cause.Done`) and bidirectional `AsyncSequence` interop.
 * **`Schema`:** Typed codecs, validation, structural equality, and Swift `Codable` / macro integration.
 * **CoreScript UI (`Program`) & SwiftUI/UIKit/AppKit Integration:** Elm Architecture `Program` runtime in Swift with `@Observable` / SwiftUI bindings so hand-written SwiftUI apps can adopt CoreScript UI's architecture before compiling from TypeScript.
 * **Platform Services (`HTTP`, `SQL`, `FileSystem`, `Keychain`):** Apple-native service layers over `URLSession`, SQLite, Foundation, and Security.
-* **Kotlin & C# Projections:** Applying the same two-layer pattern (erased compiler runtime + idiomatic typed host surface) when Android and Windows targets begin.
+* **Kotlin & C# Projections:** Applying the same two-layer pattern (erased compiler runtime + idiomatic typed host surface) and shared `core-effect-conformance` suite alongside `core-effect-swift`, `core-effect-ts`, and `core-effect-rs` when Android and Windows targets begin.
