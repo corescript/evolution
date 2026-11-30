@@ -27,7 +27,7 @@ CoreScript's bet is that an agent writing strict TypeScript in the Effect style,
 Eight principles govern the design. Later sections refer to them by number.
 
 1. Agents are the primary users. The language, documentation, and tools should be designed for agents to discover operations, make changes, observe behavior, and verify results. Humans set intent and judge outcomes through running software and evidence. A feature is incomplete until an agent can exercise and inspect it.
-2. Stay inside TypeScript. Every CoreScript program is a TypeScript program and means what TypeScript says it means. The subset only removes. We add no syntax, change no semantics, and fork no checker. Whatever CoreScript has to express, it expresses in types and libraries that existing tools already understand.
+2. Stay inside TypeScript. Every CoreScript program is a TypeScript program and means what TypeScript says it means. The subset only removes. We add no syntax and change no semantics, and nothing we ship changes what TypeScript's checker decides. Whatever CoreScript has to express, it expresses in types and libraries that existing tools already understand.
 3. Make trust mechanical. Move every obligation the system can reliably check into the compiler or verification tooling. Distinguish static guarantees from test evidence and human judgment. Every guarantee has an explicit boundary, and every verification result belongs to exact inputs. Human attention should concentrate on intent and the obligations that remain.
 4. Make contracts explicit. Failure, suspension, and execution context belong in declarations. Inputs that affect application behavior enter through declared state or capabilities. An agent should be able to use an abstraction correctly from its contract. APIs should be self-documenting. Any and all conveniences must preserve the ability to reason locally.
 5. Specify once. Express schemas, state transitions, service contracts, and other mechanically checkable specifications as authoritative declarations. Derive the artifacts that platforms need from them. Give portable code one defined meaning, and hold every backend to it. Whenever two representations must agree, make their agreement the system's responsibility.
@@ -37,7 +37,7 @@ Eight principles govern the design. Later sections refer to them by number.
 
 Principle 5 asks for one meaning everywhere, and principle 6 asks for the host's own primitives on each platform. That tension is the project. We resolve it by giving shared code the meaning it has on a JavaScript engine, on every target, and by writing each platform's presentation separately against that platform's own toolkit.
 
-Principle 2 fixes the size of the core that principle 7 keeps small: it is TypeScript's, and CoreScript adds nothing to it. Every addition is a library, a set of generated declarations, or a compiler that reads ordinary TypeScript.
+Principle 2 fixes the size of the core that principle 7 keeps small: it is TypeScript's, and CoreScript adds nothing to it. Every addition is a library, a set of generated declarations, a diagnostic, or a compiler that reads ordinary TypeScript.
 
 ## A strict subset of TypeScript
 
@@ -66,9 +66,9 @@ A dependency of shared code is compiled as shared code is. It has to ship TypeSc
 
 Refusals are reported where an agent is already looking: as diagnostics in the editor and from the project's check command, each with a stable code and a rewrite. The check covers the import graph of every native entry point, so a violation is reported there, before any native build starts.
 
-Delivering them takes no change to TypeScript. TypeScript 7 does not load the language-service plugins that earlier versions did, and Effect's answer is a patched compiler: [`@effect/tsgo`](https://github.com/Effect-TS/tsgo) embeds a pinned version of the compiler "with a small patch set on top", compiles Effect's rules into it, and runs in place of the stock one. TypeScript 7.1 publishes another way, an API through which a separate process reads a checked program. Its language server opens the same API onto the projects an editor has open, unsaved files included, so an extension can report diagnostics of its own from the check the server has already done. `@corescript/language-service`, in the editor, and `@corescript/tsrs`, on the command line, are meant to work that way. They carry the subset's refusals, and the compiler a project installs stays the stock one. A rule that advises and does not refuse, as the Effect-specific ones do, is a lint rule and runs in Oxlint. TypeScript 7.1 is still in beta, and what its API costs a compiler is an [open question](#open-questions).
+Delivering them takes no change to what TypeScript decides, and there are two ways to do it. TypeScript 7 does not load the language-service plugins that earlier versions did. In their place, TypeScript 7.1 publishes an API through which a separate process reads a checked program, and its language server opens the same API onto the projects an editor has open, unsaved files included. A rule can be written against that API today with nothing patched. We wrote one as a plugin for stock Oxlint, and it found every Effect that was built and never used in a hundred generated files. The other way is a build of the checker with the rules compiled in, which is Effect's answer: [`@effect/tsgo`](https://github.com/Effect-TS/tsgo) applies 33 patches to tsrs, adds 39 Rust crates of its own, and runs in place of the stock compiler. We lean toward the second. `@corescript/tsrs` would be CoreScript's own build of tsrs, with the subset's refusals, our lint rules, and Effect's diagnostics compiled in, and `@corescript/language-service` would be its side in the editor. A program is then checked once, in one process, and the compiler's front end reads types from that same process. The cost is a set of patches carried against a compiler that changes every few days, and how small that set can be is an [open question](#open-questions).
 
-Everything else is the TypeScript toolchain as it stands: the type checker and language server in whichever implementation a project uses, formatters and linters, Vite and the other bundlers, Vitest, and Git. We build none of them. A package from npm works wherever it stays inside the subset, and whether npm can also carry everything a CoreScript package needs is an [open question](#open-questions).
+Everything else is the TypeScript toolchain as it stands: formatters and linters, Vite and the other bundlers, Vitest, and Git. We build none of them. A CoreScript program also still type-checks under the stock compiler, which is what keeps it TypeScript. A package from npm works wherever it stays inside the subset, and whether npm can also carry everything a CoreScript package needs is an [open question](#open-questions).
 
 Staying inside TypeScript has a price. `===` on two objects compares identity, so value equality is a library call. There is no `match` expression, no marker at a call that can fail, and no keyword for isolation. Each has a library counterpart described below: schemas with structural equality, `Match`, the failure channel of an Effect, and fibers. We judge the trade worth making, because an agent has seen TypeScript and Effect in volume and has never seen a new dialect.
 
@@ -476,14 +476,14 @@ A Program is also what an agent can verify without a screen. Its `update` is a p
 
 ### What we build
 
-- The subset's definition and its diagnostics, delivered through the editor and a check command.
+- The subset's definition and its diagnostics, delivered by a build of the tsrs checker and language server with our rules compiled in.
 - The compiler, written in Rust, which lowers TypeScript to a checked intermediate form that back ends plug into. The first back end prints Swift source, and printers for Kotlin and C# follow.
 - A runtime library per host language, written by hand in that language.
 - A declaration generator per platform SDK.
 - Node's built-in modules for each native host, with the ones that reach the operating system written in the host language over the platform's APIs.
 - The `@corescript/*` libraries, CoreScript UI among them.
 
-We build no parser, type checker, language server, formatter, bundler, test runner, or source control. A language of our own would need most of them.
+We write no parser, type checker, or language server of our own, because the ones we ship are tsrs's with our rules added. We build no formatter, bundler, test runner, or source control. A language of our own would need most of them.
 
 ### The first proof
 
@@ -522,7 +522,7 @@ One baseline needs no CoreScript at all: a precise specification plus an oracle,
 
 ## Non-goals
 
-- CoreScript adds no syntax, changes no semantics, and does not fork the TypeScript checker.
+- CoreScript adds no syntax and changes no semantics. Its build of the checker adds diagnostics and changes nothing the checker decides.
 - It does not compile arbitrary TypeScript. An application or a package compiles for a native target only if it stays inside the subset, whichever APIs it calls.
 - There is no shared view layer and no universal set of components.
 - A native app built with it contains no JavaScript engine.
@@ -548,11 +548,11 @@ Each question ends with the answer we currently lean toward, where we have one.
 
 The compiler:
 
-- How does the compiler read the checker's types? It needs them at every node, and TypeScript 7 offers two ways that leave the compiler a project installs untouched. Its API serves them to another process, the same from Microsoft's compiler and from tsrs, the Rust port, and each query is a request. Oxlint's type-aware rules, which ask about every node as a compiler does, run inside tsgolint or tsrs, in the checker's own process. tsrs also publishes its checker as Rust crates that our compiler can link, as prereleases with no stated promise of stability. The question stays open until a spike has measured both on a real project. The editor integration uses the API either way, and a patched build of the compiler, which is how Effect ships its checks, is not a candidate.
+- How far does CoreScript's build of the checker depart from tsrs? tsrs publishes its crates as prereleases with no stated promise of stability, and much of what a deep integration needs is private in them. Effect's build shows the size of the job: 33 patches against one pinned commit of tsrs, which open private methods and add hooks to the checker and the language service, beneath 39 crates of Effect's own. tsrs takes no pull requests, so a patch is carried for as long as it is needed, and tsrs has published a new beta every few days. The candidates are the published crates unpatched, a patch set that starts from Effect's, and a fork. We lean toward the smallest patch set that serves the compiler and the diagnostics, and toward adapting Effect's crates, which look for the `effect` package by name, to the projection. A spike measures reading types in process against TypeScript 7.1's API before the compiler commits to either.
 
 Tooling:
 
-- How do CoreScript's lint rules get into Oxlint? A rule that needs only syntax can ship today as an Oxlint plugin, or as a preset over rules Oxlint already has, such as its restrictions on imports and on globals. A rule that needs types has to run in Oxlint's type-aware linter, which takes no rules from outside today. Its plugins cannot write type-aware rules, tsgolint accepts none beyond those of typescript-eslint, and tsrs accepts no pull requests. Effect ships its type-aware rules by patching Oxlint's binding, which we have ruled out for ourselves. We intend to contribute ours upstream, and have no leaning yet on where they run until that is possible.
+- Where do lint rules that need types run? In our build of tsrs, standing in as Oxlint's type-aware backend, they run in the process that already checked the program. Oxlint then has to be told the rules exist, which Effect does by patching Oxlint's binding. In a plugin for stock Oxlint that asks TypeScript 7.1's API for types, they run today with nothing patched, at the price of a second check and a request for each question: in our measurement 40,000 requests added about 0.6 seconds to a lint run. Contributing them upstream is closed for now, since tsgolint accepts no rules beyond those of typescript-eslint and tsrs accepts no pull requests. A rule that needs only syntax needs none of this, and can ship as a plugin or as a preset over rules Oxlint already has. We lean toward our build for a project that adopts CoreScript's tools, and toward the plugin for one that keeps stock tools.
 
 Packaging:
 
@@ -572,7 +572,7 @@ CoreScript could be a dialect: TypeScript's syntax with clauses for failure and 
 | Actors and isolation clauses | Fibers on one thread, and workers |
 | Markup syntax for views | Element builders in plain TypeScript |
 
-A dialect's costs have nothing to offset them: a forked checker to keep current with npm's typings, a parser and a printer for each addition, no training corpus, and TypeScript's compiler, language server, and editor support replaced by our own.
+A dialect's costs have nothing to offset them: a checker with typing rules of its own to keep current with npm's typings, a parser and a printer for each addition, no training corpus, and TypeScript's compiler, language server, and editor support replaced by our own.
 
 ### A codebase and tools of our own
 
@@ -615,6 +615,7 @@ CoreScript borrows more than it invents.
 - [Node.js](https://nodejs.org/api/) for the built-in modules that existing code is written against, and its test suite for what they mean.
 - [Bun](https://bun.com/docs/runtime/nodejs-compat) and [Deno](https://docs.deno.com/runtime/fundamentals/node/) for Node's modules reimplemented on another runtime and measured against Node's own tests.
 - [Effect](https://github.com/Effect-TS/effect) for the programming model, the API, the tests that specify it, and the practice of shipping a guide for agents with each package.
+- [`@effect/tsgo`](https://github.com/Effect-TS/tsgo) for a build of tsrs with a project's own diagnostics compiled in, and for the Rust crates that carry Effect's.
 - [Effect UI](https://github.com/Effect-TS/ui) for components as Elm Architecture programs, the host contract, its test harnesses, and developer tools an agent can drive.
 - [The Elm Architecture](https://guide.elm-lang.org/architecture/) for the shape of an application.
 - [TanStack Router](https://tanstack.com/router) and Remix's [route-pattern](https://github.com/remix-run/remix/tree/main/packages/route-pattern) for typed routes defined apart from the router that runs them.
