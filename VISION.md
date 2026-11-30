@@ -219,13 +219,13 @@ The sidecar holds rules as well as facts. For each generic parameter it records 
 
 A call that reads the same in both languages can select different declarations. `Text("Cart")` in TypeScript passes a `string`, and whether that means the localization key or the verbatim text is a choice the generator makes for every overload set of this kind. Where the choice would surprise someone who knows the platform, the two meanings take different parameter types, so that the call says which one it wants.
 
-A type the host computes is never printed. Shared code keeps the rule that a printer leaves its host nothing to decide. Code that builds SwiftUI views cannot keep it, so there the printer either leaves the result to Swift, in a builder body whose children are each a bound call, or erases it. Erasure works today: both rejected functions above compile under Swift 6, with warnings as errors, once every node is wrapped in `AnyView` and every generic argument and key path is written out. Apple's [documentation](https://developer.apple.com/documentation/swiftui/anyview) gives the price: "Whenever the type of view used with an `AnyView` changes, the old hierarchy is destroyed and a new hierarchy is created for the new type."
+A type the host computes is never printed. Shared code keeps the rule that a printer leaves its host nothing to decide, and generated code does not build SwiftUI views at all. A [runtime written in Swift](#corescript-ui) builds them, in code where Swift infers their types and checks the result itself, and generated code reaches that runtime through declarations of the first kind. Where the runtime has to hold views of different types in one place, it erases them. Erasure works today: both rejected functions above compile under Swift 6, with warnings as errors, once every node is wrapped in `AnyView` and every generic argument and key path is written out. Apple's [documentation](https://developer.apple.com/documentation/swiftui/anyview) gives the price: "Whenever the type of view used with an `AnyView` changes, the old hierarchy is destroyed and a new hierarchy is created for the new type."
 
 Each Swift feature with no TypeScript counterpart gets one mapping, fixed in the generator and proven by compiling every declaration it produces: protocols with associated types, opaque types, result builders, property wrappers, key paths, macros, and actors. SwiftUI uses every one of them. Where a mapping would need a type the host computes, the declaration erases it. The mappings themselves are still to be designed, one proposal at a time.
 
 Swift written by hand covers whatever is left, and here it is cheap. A view that no declaration can express is written in Swift, in the app or in a package, and the declaration generator reads that module like any other, so the boundary is typed.
 
-The promise of [one checker](#one-checker-decides) therefore reaches platform code in two steps. For the first kind of API, binding each declaration and compiling it once against the SDK is enough. For the second, the promise covers what the generator has bound and the front end can check. A rule that neither one catches is found when the native build compiles the module, reported at the TypeScript line, and counted as a gap in the declarations. The order of work follows: UIKit and AppKit first, and SwiftUI once a spike has settled these mappings.
+The promise of [one checker](#one-checker-decides) therefore reaches platform code in two steps. For the first kind of API, binding each declaration and compiling it once against the SDK is enough. For the second, the promise covers what the generator has bound and the front end can check, and SwiftUI itself stays behind Swift written by hand. A rule that nothing catches is found when the native build compiles the module, reported at the TypeScript line, and counted as a gap in the declarations. The order of work follows: UIKit and AppKit first, and SwiftUI once its runtime exists.
 
 ## Node's APIs on native platforms
 
@@ -393,6 +393,8 @@ export const CounterView = createView(Counter, (model) =>
 
 The two views share the Program and nothing else. They use different controls and different events, and no rule says a UIKit screen and a web page must have the same structure. A message is named for what the user asked for, as in `RequestedIncrement`, and never for the gesture that asked, because a click on the web is a primary action in UIKit and a stepper in AppKit.
 
+A build picks the view for its target through the conditions that `package.json` imports and exports already support, which the type checker and every bundler resolve today.
+
 These design choices make per-toolkit views workable at the scale of an SDK:
 
 - An element is a value. Building one creates no native object and needs no mounted component, so an ordinary function can return a reusable piece of interface. We expect a UIKit view to be checkable against a test host under Node, with no simulator.
@@ -435,7 +437,7 @@ Adapters reach a host through layers, so an application composes the controls it
 | `ui-winui` | WinUI 3 on Windows | Future direction |
 | `ui-tty` | Terminals | Future direction |
 
-UIKit, AppKit, and the DOM are trees of objects that a program creates and then mutates, and a host's adapters do exactly that. SwiftUI and Compose are declarative already, each with its own state, identity, and diffing. Neither has an object to create and mutate, so an adapter for them is a function from an element's properties and children to a view value, and their APIs are the kind [a declaration describes least well](#what-a-declaration-cannot-carry). How a presentation for them is written and hosted is the least settled part of this vision. It is an [open question](#open-questions) and an early spike.
+UIKit, AppKit, and the DOM are trees of objects that a program creates and then mutates, and a host's adapters do exactly that. SwiftUI and Compose are declarative already, each with its own state, identity, and diffing, and neither has an object to create and mutate. Their APIs are also the kind [a declaration describes least well](#what-a-declaration-cannot-carry). So the host for each is a compatibility runtime written by hand in the host language, Swift for SwiftUI and Kotlin for Compose, and compiled code calls into it. A view function produces the same element values it produces for every other host and hands them to that runtime, which owns the SwiftUI views, maps each element to one of them, and keeps their identity and state. No view function is translated into SwiftUI source. What the runtime costs against SwiftUI written by hand, on a long list above all, is an early spike.
 
 A Program is also what an agent can verify without a screen. Its `update` is a pure function that a test calls directly, and a running app's messages and model can be read and driven from outside. Effect UI's developer tools already expose that over MCP, with tools that list instances, read and diff state, and, when enabled, dispatch messages. CoreScript UI keeps them.
 
@@ -468,7 +470,7 @@ We propose this order:
 6. CoreScript UI: Programs, the DOM and server hosts, then UIKit and AppKit, then SwiftUI.
 7. The wider library map, Kotlin with Android, and C# with Windows.
 
-Three spikes run beside the early steps, because they carry the most risk: generators in the Swift kit, reference cycles under Swift's reference counting, and a presentation written for SwiftUI.
+Three spikes run beside the early steps, because they carry the most risk: generators in the Swift kit, reference cycles under Swift's reference counting, and the runtime that hosts SwiftUI.
 
 ## Verification
 
@@ -544,9 +546,8 @@ The libraries:
 
 CoreScript UI:
 
-- How is a presentation for SwiftUI or Compose written and hosted? Emitting source makes two designs possible. The compiler can turn a view function into SwiftUI view code, which gives SwiftUI its static structure and leaves Swift to infer every view's type, the one place where a second checker would decide. Or a host can drive SwiftUI at run time from element descriptions, with each control's adapter a small typed view behind an erased boundary, which keeps one checker and the same runtime as every other host and pays the price of erasure. We lean toward the run-time host first, measured against hand-written SwiftUI on a long list, and toward generating view code afterward for the shapes where that measurement asks for it.
-- How does a build choose a feature's view for a target? We lean toward the conditions that `package.json` imports and exports already support, since the type checker and every bundler resolve them today.
-- How does navigation that the platform performs first, such as a back swipe, stay in step with a Program's model? We lean toward Effect UI's design, where the route lives in the root model, with each native host reporting the platform's own navigation as a message.
+- Do file suffixes choose a view as well? A build picks a feature's view for a target through `package.json` conditions. Suffixes such as `.ios.ts`, `.android.ts`, and `.web.ts` are shorter to write, and TypeScript resolves them through its `moduleSuffixes` option, which each bundler needs a matching setting for. We lean toward conditions as the mechanism and suffixes as a convenience on top of it.
+- How is routing shared across platforms? Routes should be defined once and typed, as [TanStack Router](https://tanstack.com/router)'s are, and each platform needs a router of its own, because a browser's history, a `UINavigationController`, and a `NavigationStack` do not behave alike. Remix's [route-pattern](https://github.com/remix-run/remix/tree/main/packages/route-pattern) separates the two in the same way, with patterns that match and print URLs and no router attached. Effect UI already has this shape: a route union declared once with typed parameters, the current route held in the root model, and a `Router` service that one layer provides over `window.history` and another over a history in memory, with Android's Back button and deep links. We lean toward that shape with a router layer per native toolkit, and have not settled how navigation that the platform performs first, such as a back swipe, is reported to the Program.
 
 ## Alternatives considered
 
@@ -607,6 +608,7 @@ CoreScript borrows more than it invents.
 - [Effect](https://github.com/Effect-TS/effect) for the programming model, the API, the tests that specify it, and the practice of shipping a guide for agents with each package.
 - [Effect UI](https://github.com/Effect-TS/ui) for components as Elm Architecture programs, the host contract, its test harnesses, and developer tools an agent can drive.
 - [The Elm Architecture](https://guide.elm-lang.org/architecture/) for the shape of an application.
+- [TanStack Router](https://tanstack.com/router) and Remix's [route-pattern](https://github.com/remix-run/remix/tree/main/packages/route-pattern) for typed routes defined apart from the router that runs them.
 - Tanner Linsley's [Projecting React](https://tannerlinsley.com/posts/projecting-react) and Cloudflare's [vinext](https://blog.cloudflare.com/vinext/) for projection as a practice: a public API and its tests as the specification, and an implementation cut to its consumer.
 - [Static Hermes](https://github.com/facebook/hermes), [scriptc](https://github.com/vercel-labs/scriptc), and [Porffor](https://porffor.dev/) for compiling JavaScript and TypeScript ahead of time, and for testing each program against an engine.
 - Swift for symbol graphs and module interfaces that describe an SDK to tools, and Apple's API notes for facts about an API kept beside its declaration.
