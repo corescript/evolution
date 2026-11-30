@@ -68,7 +68,7 @@ Refusals are reported where an agent is already looking: as diagnostics in the e
 
 Delivering them takes no change to TypeScript. TypeScript 7 does not load the language-service plugins that earlier versions did, and Effect's answer is a patched compiler: [`@effect/tsgo`](https://github.com/Effect-TS/tsgo) embeds a pinned version of the compiler "with a small patch set on top", compiles Effect's rules into it, and runs in place of the stock one. TypeScript 7.1 publishes another way, an API through which a separate process reads a checked program. Its language server opens the same API onto the projects an editor has open, unsaved files included, so an extension can report diagnostics of its own from the check the server has already done. `@corescript/language-service`, in the editor, and `@corescript/tsrs`, on the command line, are meant to work that way. They carry the subset's rules and the Effect-specific ones, and the compiler a project installs stays the stock one. TypeScript 7.1 is still in beta, and what its API costs a compiler is an [open question](#open-questions).
 
-Everything else is the TypeScript toolchain as it stands: the type checker and language server in whichever implementation a project uses, formatters and linters, Vite and the other bundlers, Vitest, npm and its registries, and Git. We build none of them.
+Everything else is the TypeScript toolchain as it stands: the type checker and language server in whichever implementation a project uses, formatters and linters, Vite and the other bundlers, Vitest, and Git. We build none of them. A package from npm works wherever it stays inside the subset, and whether npm can also carry everything a CoreScript package needs is an [open question](#open-questions).
 
 Staying inside TypeScript has a price. `===` on two objects compares identity, so value equality is a library call. There is no `match` expression, no marker at a call that can fail, and no keyword for isolation. Each has a library counterpart described below: schemas with structural equality, `Match`, the failure channel of an Effect, and fibers. We judge the trade worth making, because an agent has seen TypeScript and Effect in volume and has never seen a new dialect.
 
@@ -452,7 +452,7 @@ A Program is also what an agent can verify without a screen. Its `update` is a p
 - Node's built-in modules for each native host, with the ones that reach the operating system written in the host language over the platform's APIs.
 - The `@corescript/*` libraries, CoreScript UI among them.
 
-We build no parser, type checker, language server, formatter, bundler, test runner, package registry, or source control. A language of our own would need most of them.
+We build no parser, type checker, language server, formatter, bundler, test runner, or source control. A language of our own would need most of them.
 
 ### The first proof
 
@@ -511,7 +511,7 @@ One baseline needs no CoreScript at all: a precise specification plus an oracle,
 - A native app built with it contains no JavaScript engine.
 - NativeScript's runtime, its `@nativescript/core` view layer, and its declarations are not dependencies.
 - Neither is the `effect` package at run time.
-- Code stays in files under Git and packages stay on npm. We build no code store, source control system, or registry.
+- Code stays in files under Git. We build no code store and no source control system.
 
 ## Future directions
 
@@ -549,6 +549,10 @@ CoreScript UI:
 - Do file suffixes choose a view as well? A build picks a feature's view for a target through `package.json` conditions. Suffixes such as `.ios.ts`, `.android.ts`, and `.web.ts` are shorter to write, and TypeScript resolves them through its `moduleSuffixes` option, which each bundler needs a matching setting for. We lean toward conditions as the mechanism and suffixes as a convenience on top of it.
 - How is routing shared across platforms? Routes should be defined once and typed, as [TanStack Router](https://tanstack.com/router)'s are, and each platform needs a router of its own, because a browser's history, a `UINavigationController`, and a `NavigationStack` do not behave alike. Remix's [route-pattern](https://github.com/remix-run/remix/tree/main/packages/route-pattern) separates the two in the same way, with patterns that match and print URLs and no router attached. Effect UI already has this shape: a route union declared once with typed parameters, the current route held in the root model, and a `Router` service that one layer provides over `window.history` and another over a history in memory, with Android's Back button and deep links. We lean toward that shape with a router layer per native toolkit, and have not settled how navigation that the platform performs first, such as a back swipe, is reported to the Program.
 
+Packaging:
+
+- Can npm carry everything a CoreScript package needs? A package on npm that stays inside the subset has to work as it is, and that much is fixed. A CoreScript package can also have parts that `package.json` has no field for: a dependency that comes from Swift Package Manager or Maven, generated declarations tied to one SDK version with the sidecar beside them, hand-written Swift or Kotlin that the app has to compile, and a capability or privacy declaration that the app has to carry. The candidates are npm with a manifest of our own inside each package, and a registry of our own beside npm. We have no leaning yet.
+
 ## Alternatives considered
 
 ### A dialect of TypeScript
@@ -567,7 +571,7 @@ A dialect's costs have nothing to offset them: a forked checker to keep current 
 
 ### A codebase and tools of our own
 
-Code could be stored as content-addressed definitions in place of files, with source control and a package registry built for many agents working at once, as [Unison](https://www.unison-lang.org/) stores its own language. The benefits are real: a rename edits no code, a change knows exactly what it reaches, and formatting cannot conflict. Each of them requires leaving files, Git, and npm, which are what every existing TypeScript tool reads, and staying with those tools is the point of principle 2. These ideas do not depend on a language, so setting them aside costs CoreScript nothing it needs.
+Code could be stored as content-addressed definitions in place of files, with source control built for many agents working at once, as [Unison](https://www.unison-lang.org/) stores its own language. The benefits are real: a rename edits no code, a change knows exactly what it reaches, and formatting cannot conflict. Each of them requires leaving files and Git, which are what every existing TypeScript tool reads, and staying with those tools is the point of principle 2. These ideas do not depend on a language, so setting them aside costs CoreScript nothing it needs.
 
 ### NativeScript and its compiler as they are
 
