@@ -6,7 +6,7 @@ This is the order in which we propose to build what [VISION.md](VISION.md) descr
 
 1. The first proof that the vision describes, as a prototype that may be thrown away.
 2. The subset's rules and diagnostics, and the differential harness against Node that every later step is measured with.
-3. The lowered form and its checker, the Swift printer, and the Swift kit, grown in the order the standard library needs them.
+3. The lowered form and its checker, the Swift printer, and the Swift runtime library, grown in the order the standard library needs them.
 4. The core of the standard library, held to upstream's tests on JavaScript and on Swift.
 5. The Apple declaration generator, the Apple platform services, and the first of Node's modules.
 6. CoreScript UI: Programs, the DOM and server hosts, then UIKit and AppKit, then SwiftUI.
@@ -16,7 +16,7 @@ This is the order in which we propose to build what [VISION.md](VISION.md) descr
 
 These run beside the early steps, because they carry the most risk.
 
-- Generators: the kit's protocols and the compiler's state machines, tested against Node on `throw`, `return`, `finally`, and delegation through `yield*`.
+- Generators: the runtime library's protocols and the compiler's state machines, tested against Node on `throw`, `return`, `finally`, and delegation through `yield*`.
 - The cycle collector on Swift: where reference counts come from, and how a closure's captures are traced.
 - The runtime that hosts SwiftUI, measured against SwiftUI written by hand on a long list.
 - How the compiler reads the checker's types: TypeScript 7.1's API against tsrs's crates, measured on a real project.
