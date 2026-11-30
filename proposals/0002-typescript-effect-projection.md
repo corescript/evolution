@@ -82,8 +82,8 @@ Owning `@corescript/std` gives CoreScript full control over:
 
 - **Upstream version:** `effect@4.1.7` and `@effect/vitest@4.1.7` at commit `ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050` (`Effect-TS/effect`).
 - **Upstream test inventory for this proposal's covered surface:**
-  - **190 runtime test files:** 134 root core module tests (`packages/effect/test/*.test.ts`), 55 schema tests (`packages/effect/test/schema/**/*.test.ts`, including `representation/`), and 1 testing-module test (`packages/effect/test/testing/`), plus `@effect/vitest` tests.
-  - **70 type-level test files (`tstyche`):** 48 root core `.tst.ts` files (`packages/effect/typetest/*.tst.ts`) and 22 schema `.tst.ts` files (`packages/effect/typetest/schema/*.tst.ts`).
+  - **Runtime test files:** `packages/effect/test/` has 134 root test files. 107 test covered modules and run as they are. 22 test only modules this proposal defers or does not list (the 11 `Tx*` modules, `HttpClient`, `Migrator`, `AtomRef`, `Stdio`, `Glob`, `HashRing`, `IgnoreFile`, `Symbol`, `TextDiff`, `Trie` and `Version`) and do not run. 5 test covered modules but import a deferred family at the top of the file (`Cache` and `Request` import `effect/persistence`; `Metric` and `Tracer` import `effect/http` and `effect/observability`; `StackCapture` imports `effect/reactivity`), so trimmed copies without the cases that use it run instead. The covered surface adds 55 schema test files (`packages/effect/test/schema/**/*.test.ts`, including `representation/`), the 7 `arbitrary/` files, `internal/Uuid.test.ts` (its sibling `Utf8` belongs to `effect/encoding`), 1 testing-module file (`packages/effect/test/testing/`), and the 8 `@effect/vitest` test files.
+  - **Type-level test files (`tstyche`):** 71 `.tst.ts` files in the covered directories: 48 root (`packages/effect/typetest/*.tst.ts`), 22 schema (`packages/effect/typetest/schema/*.tst.ts`) and 1 `arbitrary/`. Three root files exercise only deferred or unlisted subpaths (`AiError`, `ChannelSchema`, `MigratedSubpaths`) and do not run.
   - **Runnable doc examples:** All `import.meta.vitest` examples belonging to covered modules (out of 242 total files across `effect`).
 
 ### Semantic intersection across host-native projections (`core-effect-ts`, `core-effect-swift`, `core-effect-rs`)
@@ -101,7 +101,7 @@ All three host-native Effect projections—`core-effect-ts` (`CS-0002`), `core-e
 
 ### Monorepo layout (`github:corescript/core-effect-ts`)
 
-The TypeScript projection lives in a dedicated pnpm monorepo at `github:corescript/core-effect-ts`, managed with Changesets and published to npm under the `@corescript` scope:
+The TypeScript projection lives in a dedicated pnpm monorepo at `github:corescript/core-effect-ts`, versioned with Knope change files and published to npm under the `@corescript` scope:
 
 ```text
 github:corescript/core-effect-ts
@@ -386,12 +386,12 @@ Example fixture (`scenarios/scope/lifo-finalizers-on-interrupt.json`):
 
 Proposal 0002 cannot move to `active-review` until every gate below passes in CI with zero weakened assertions:
 
-1. **Upstream runtime oracle (3 runtimes):** Run all 190 covered upstream `effect@4.1.7` runtime test files (134 core + 55 schema + 1 testing) plus `@effect/vitest` tests against `@corescript/std` via module alias (`"effect"` → `"@corescript/std"`):
-   - **Node 26:** 100% pass (excluding only `DEV-001` `SchemaJITCompiler` test files, tracked by named skip entry with ledger ID).
+1. **Upstream runtime oracle (3 runtimes):** Run every covered upstream `effect@4.1.7` runtime test file listed under [Pinned upstream oracle](#pinned-upstream-oracle), plus the `@effect/vitest` tests, against `@corescript/std` via module alias (`"effect"` → `"@corescript/std"`):
+   - **Node 26:** 100% pass. The only upstream tests that do not run are those named in `core-effect-ts`'s oracle manifest, each with the deferral it exercises or its ledger ID: `DEV-001` excludes the 4 `SchemaJITCompiler*` test files and skips, by name, the cases in other schema compiler test files that enable the JIT compiler; cases in covered files that use a deferred module (such as `Effect.tx` with `TxRef`) are skipped by name, citing the deferral.
    - **Cloudflare Workers (`workerd` via `@cloudflare/vitest-pool-workers`):** Full core, concurrency, stream, and schema suites pass with zero global-scope I/O errors and zero dangling handles.
    - **Browser (headless Chromium via Vitest browser mode):** Full core, concurrency, stream, and schema suites pass, including cooperative yielding checks.
 2. **Shared cross-runtime conformance oracle:** 100% of applicable `github:corescript/core-effect-conformance` scenarios and vectors pass on Node 26, Chromium, and `workerd` (verified against the same pinned commit SHA validated on `effect@4.1.7`).
-3. **Upstream type-level oracle (`tstyche`):** All 70 covered `.tst.ts` files (48 core + 22 schema) pass under TypeScript's strict checker against `@corescript/std` via module alias.
+3. **Upstream type-level oracle (`tstyche`):** All 68 covered `.tst.ts` files (45 root, 21 schema and 1 `arbitrary/`, plus a trimmed copy of `schema/SchemaCompiler.tst.ts` without its `SchemaJITCompiler` case under `DEV-001`) pass under TypeScript's strict checker against `@corescript/std` via module alias.
 4. **API surface diff & compiler manifest check:** Automated export & signature comparison against pinned `effect@4.1.7` reports zero unledgered missing exports or incompatible signatures across all covered modules, and validates `corescript-intrinsics.json` completeness (every core primitive mapped, every `PORT-*` API tagged `@corescript-js-only`).
 5. **Host-neutrality, layer-boundary, and hygiene gate:** Strict `tsconfig` + Oxlint passes with 0 errors across `packages/std/src/**` verifying:
    - 0 `eval` / `new Function` / `with`
@@ -408,7 +408,7 @@ Proposal 0002 cannot move to `active-review` until every gate below passes in CI
 
 The implementing agent executes across seven verifiable milestones:
 
-1. **Milestone 1 — Repos, tooling, and oracles:** Bootstrap `github:corescript/core-effect-ts` (pnpm, Changesets, strict `tsconfig`, Oxlint ruleset) and `github:corescript/core-effect-conformance` (initial scenario/vector schemas + `effect@4.1.7` oracle verifier). Wire up `tooling/oracle` (Vitest across Node + Chromium + `workerd`, `tstyche`, API diff, conformance runner) and `tooling/benchmarks` (gzip/Brotli attribution and serial perf).
+1. **Milestone 1 — Repos, tooling, and oracles:** Bootstrap `github:corescript/core-effect-ts` (pnpm, Knope, strict `tsconfig`, Oxlint ruleset) and `github:corescript/core-effect-conformance` (initial scenario/vector schemas + `effect@4.1.7` oracle verifier). Wire up `tooling/oracle` (Vitest across Node + Chromium + `workerd`, `tstyche`, API diff, conformance runner) and `tooling/benchmarks` (gzip/Brotli attribution and serial perf).
 2. **Milestone 2 — Layer 0 (Pure foundations):** Implement `Function` (`dual`/`pipe`/`flow`), `Pipeable`, `Types`, `HKT`, `Predicate`, `Order`, `Equivalence`, `Equal`, `Hash`, `Inspectable`, `Formatter`, `Option`, `Result`, `Data`, `Match`, primitives, collections (`Chunk`, `HashMap`, `HashSet`, `Mutable*`), `Duration`, and `DateTime`. Pass upstream Layer 0 runtime + type tests and hit the `option-result` bundle budget.
 3. **Milestone 3 — Layer 1 (Fiber runtime, Context, Scope, Layer, ManagedRuntime):** Implement `Cause`, `Exit`, `Effectable`, `Context`, `Scheduler` (Browser/Node/Workers-safe lazy init), `Clock`, `Random`, `Fiber` trampoline, `Scope`, `Effect`, `Layer` (`MemoMap`), `ManagedRuntime`, and core `Config`/`Logger`/`Console`/`Tracer`/`Metric` contracts. Pass upstream Layer 1 runtime + type tests, core conformance scenarios, and hit `core-sync`, `core-async`, and `layer-managed-runtime` bundle budgets.
 4. **Milestone 4 — Layer 2 & Layer 5 (Concurrency, Scheduling, Caching, Testing):** Implement `Ref`, `SynchronizedRef`, `SubscriptionRef`, `ScopedRef`, `Deferred`, `Latch`, `Semaphore`, `PartitionedSemaphore`, `Queue`, `PubSub`, `Take`, `FiberSet`, `FiberMap`, `FiberHandle`, `Schedule`, `Cron`, `ExecutionPlan`, `Pool`, `Resource`, `Cache`, `ScopedCache`, `RcRef`, `RcMap`, `LayerMap`, `LayerRef`, `Request`, `RequestResolver`, `@corescript/std/testing` (`TestClock`, `TestConsole`, `TestSchema`), and `@corescript/vitest`. Pass concurrency/test-clock/schedule conformance scenarios.
