@@ -117,7 +117,32 @@ nativescript-compiler also keeps a dynamic path. A value typed `any`, or one the
 
 A CoreScript runtime keeps JavaScript's execution model on every host: one thread of execution, each job run to completion, and a queue between turns. Fibers interleave on that thread. On Apple platforms the main runtime sits on the main actor, where UIKit, AppKit, and SwiftUI require their callers to be. One thread is not enough for a native app, so work that has to leave it gets an abstraction of its own, modeled on Effect's [workers](https://effect.website/docs/v4/api/effect/workers/Worker): a worker is a typed channel to code that runs in another runtime, shares nothing with its caller, and exchanges messages with it. Browsers and Node back that interface with their own workers. On Apple platforms a platform layer backs it with Swift's concurrency, and how that layer maps a worker onto threads, tasks, and actors is an [open question](#open-questions).
 
-Two parts of the kit carry most of the risk. Swift has no generators, and `Effect.gen` with `yield*` is how nearly all shared code is written, so whatever stands in for a generator sits under every line. The kit provides a generator object and compiled code is written against it, which is nativescript-compiler's design: its compiler turns a body into continuations, and its kit resumes them through `next`, `throw`, and `return`. A first measurement of a counting loop, on one machine, shows what the choice costs per step: 3.1 ns for a state machine written by hand, 42.9 ns for a kit generator driven by continuations, and 179.5 ns for a kit generator whose body is an ordinary `async` function that an executor owned by the kit resumes in place. Swift also counts references, and JavaScript programs form cycles freely. nativescript-compiler breaks selected cycles with weak back references and weak captures that its kit configures by hand, and it has no cycle collector. We would rather the kit collected cycles, if that proves possible. Kotlin and C# run on tracing collectors, so the second problem is Swift's alone. Both are [early spikes](#order-of-work) and [open questions](#open-questions).
+Generators show how the work is divided between the two. Swift has no generators, and `Effect.gen` with `yield*` is how nearly all shared code is written, so whatever stands in for one sits under every line. The kit says what a generator is: a protocol that extends Swift's own `IteratorProtocol` and `Sequence` and carries JavaScript's `next`, `throw`, and `return`, with a second protocol over their `async` counterparts. The compiler prints each generator function as a class that conforms to it, with the body turned into a state machine.
+
+```ts
+function* computation(): Generator<number, number, number> {
+  const a = yield 10;
+  const b = yield a * 2;
+  return a + b;
+}
+```
+
+```swift
+func computation() -> some Generator<Double, Double, Double> {
+  final class computation_Generator: Generator {
+    private var state = 0
+    private var a = 0.0
+    private var b = 0.0
+
+    // The body as a state machine, with one case for each stretch between two yields.
+  }
+  return computation_Generator()
+}
+```
+
+The body's transformation is the one TypeScript's own compiler performs when it targets ES5, where this function becomes a `switch` over three numbered states with `a` and `b` hoisted out of it. nativescript-compiler lowers a body to continuations that its kit resumes, and we depart from it here on cost. In a first measurement of a counting loop, on one machine, a class of the shape above cost under 2 ns per step, a kit generator that resumes continuations about 42 ns, and one whose body is an ordinary `async` function, resumed in place by an executor the kit owns, about 177 ns. A generator is also an ordinary Swift sequence, so a `for...of` over one is printed as Swift's own `for` loop wherever the generator cannot throw and the loop cannot leave early.
+
+Swift also counts references, and JavaScript programs form cycles freely. nativescript-compiler breaks selected cycles with weak back references and weak captures that its kit configures by hand, and it has no cycle collector. We would rather the kit collected cycles, if that proves possible. Kotlin and C# run on tracing collectors, so the problem is Swift's alone. It is an [early spike](#order-of-work) and an [open question](#open-questions).
 
 On the web and on servers our compiler is not needed. A project builds with Vite and runs under Node as any TypeScript project does, and that is what makes the JavaScript build a reference for the native one. A back end that prints optimized JavaScript is a [future direction](#future-directions), and no program will need it to be correct.
 
@@ -536,7 +561,6 @@ The subset:
 The compiler:
 
 - How does the compiler read the checker's types? It needs them at every node, and TypeScript 7 offers two ways that leave the compiler a project installs untouched. Its API serves them to another process, the same from Microsoft's compiler and from tsrs, the Rust port, and each query is a request. Oxlint's type-aware rules, which ask about every node as a compiler does, run inside tsgolint or tsrs, in the checker's own process. tsrs also publishes its checker as Rust crates that our compiler can link, as prereleases with no stated promise of stability. A benchmark of the two on a real project decides. The editor integration uses the API either way, and a patched build of the compiler, which is how Effect ships its checks, is not a candidate.
-- How does the kit's generator suspend a body? It has to preserve `throw`, `return`, `finally`, interruption, and delegation through `yield*`. The candidates are continuations that the compiler makes from the body, as in nativescript-compiler; an ordinary `async` body that the kit resumes through an executor of its own, which leaves the compiler nothing to lower, cost four times as much per step in our first measurement, and puts the body outside the isolation that Swift checks for the rest of the program; and a state machine made by the compiler, which was the fastest by a wide margin and is the most compiler work. We lean toward continuations first, because they are that compiler's answer, and toward a state machine later for the generators that measurement shows are hot.
 - How are reference cycles collected on Swift? A weak back reference placed by the compiler can free a parent that a live child could still reach in JavaScript, so weak references alone change behavior. The candidates are a cycle collector in the kit, rules in the subset that prevent the common cycles, and nativescript-compiler's weak references configured by hand. We lean toward a cycle collector if a spike shows that one is affordable beside reference counting, and toward that compiler's design otherwise.
 - How does a worker map onto Swift's concurrency? The interface is Effect's. nativescript-compiler's kit runs each worker on a thread of its own, in a realm with its own globals, timers, and microtasks, and passes messages between threads as structured clones. An actor serializes access without promising JavaScript's order of jobs, so a runtime needs a queue of its own whichever primitive carries it. The candidates are a thread per worker, as in that kit, and an actor per worker with an executor the kit supplies. We lean toward starting from that kit's design behind Effect's interface, and toward measuring a long scrolling list with work in a worker before building on it.
 
