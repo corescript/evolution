@@ -50,8 +50,9 @@ This file is what Node and a browser load, and what the compiler turns into Swif
 ## Documents
 
 - [VISION.md](VISION.md) explains what CoreScript is for, states the eight principles the design follows, and describes each part: the subset, the compiler, the platform declarations, Node's modules, the libraries, and CoreScript UI. It ends with future directions, open questions, and the alternatives we considered.
+- [ROADMAP.md](ROADMAP.md) proposes the order of work and lists the spikes and surveys that run beside it.
 - [proposals/](proposals/) is empty. Each concrete design will be proposed and reviewed there.
 
 ## Status
 
-The project is at the design stage. The first release targets JavaScript and Apple platforms, and [VISION.md](VISION.md#order-of-work) proposes the order of work.
+The project is at the design stage. The first release targets JavaScript and Apple platforms, and [ROADMAP.md](ROADMAP.md) proposes the order of work.

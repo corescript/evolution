@@ -250,7 +250,7 @@ Each Swift feature with no TypeScript counterpart gets one mapping, fixed in the
 
 Swift written by hand covers whatever is left, and here it is cheap. A view that no declaration can express is written in Swift, in the app or in a package, and the declaration generator reads that module like any other, so the boundary is typed.
 
-The promise of [one checker](#one-checker-decides) therefore reaches platform code in two steps. For the first kind of API, binding each declaration and compiling it once against the SDK is enough. For the second, the promise covers what the generator has bound and the front end can check, and SwiftUI itself stays behind Swift written by hand. A rule that nothing catches is found when the native build compiles the module, reported at the TypeScript line, and counted as a gap in the declarations. The order of work follows: UIKit and AppKit first, and SwiftUI once its runtime exists.
+The promise of [one checker](#one-checker-decides) therefore reaches platform code in two steps. For the first kind of API, binding each declaration and compiling it once against the SDK is enough. For the second, the promise covers what the generator has bound and the front end can check, and SwiftUI itself stays behind Swift written by hand. A rule that nothing catches is found when the native build compiles the module, reported at the TypeScript line, and counted as a gap in the declarations.
 
 ## Node's APIs on native platforms
 
@@ -462,7 +462,7 @@ Adapters reach a host through layers, so an application composes the controls it
 | `ui-winui` | WinUI 3 on Windows | Future direction |
 | `ui-tty` | Terminals | Future direction |
 
-UIKit, AppKit, and the DOM are trees of objects that a program creates and then mutates, and a host's adapters do exactly that. SwiftUI and Compose are declarative already, each with its own state, identity, and diffing, and neither has an object to create and mutate. Their APIs are also the kind [a declaration describes least well](#what-a-declaration-cannot-carry). So the host for each is a compatibility runtime written by hand in the host language, Swift for SwiftUI and Kotlin for Compose, and compiled code calls into it. A view function produces the same element values it produces for every other host and hands them to that runtime, which owns the SwiftUI views, maps each element to one of them, and keeps their identity and state. No view function is translated into SwiftUI source. What the runtime costs against SwiftUI written by hand, on a long list above all, is an early spike.
+UIKit, AppKit, and the DOM are trees of objects that a program creates and then mutates, and a host's adapters do exactly that. SwiftUI and Compose are declarative already, each with its own state, identity, and diffing, and neither has an object to create and mutate. Their APIs are also the kind [a declaration describes least well](#what-a-declaration-cannot-carry). So the host for each is a compatibility runtime written by hand in the host language, Swift for SwiftUI and Kotlin for Compose, and compiled code calls into it. A view function produces the same element values it produces for every other host and hands them to that runtime, which owns the SwiftUI views, maps each element to one of them, and keeps their identity and state. No view function is translated into SwiftUI source. What the runtime costs against SwiftUI written by hand, on a long list above all, has not been measured.
 
 Routing follows the same split between what is shared and what a platform owns. Routes are defined once and typed, as [TanStack Router](https://tanstack.com/router)'s are, and each platform has a router of its own, because a browser's history, a `UINavigationController`, and a `NavigationStack` do not behave alike. Remix's [route-pattern](https://github.com/remix-run/remix/tree/main/packages/route-pattern) separates the two in the same way, with patterns that match and print URLs and no router attached. Effect UI already has this shape: a route union declared once with typed parameters, the current route held in the root model, and a `Router` service that one layer provides over `window.history` and another over a history in memory, with Android's Back button and deep links. CoreScript UI keeps that shape and adds a router layer for each native toolkit.
 
@@ -483,21 +483,7 @@ We build no parser, type checker, language server, formatter, bundler, test runn
 
 ### The first proof
 
-Before any of this is built broadly, one slice goes end to end as a prototype. A feature is written once as a Program with a service behind it. It runs and is tested under Node and in a browser with stock tools. Then it is compiled to Swift and presented by a native screen on an iPhone, through a view that calls at least one platform API by way of a generated declaration. Swapping the service, cancelling work in flight, and releasing a resource have to behave identically on both sides, judged by the same test. A feature that loads a list, fails, retries, and cancels is large enough. The prototype builds only as much compiler, kit, and library as that feature needs, and all of it may be thrown away. Its job is to test this vision's central claim before the work below begins.
-
-### Order of work
-
-We propose this order:
-
-1. The first proof, as a prototype that may be thrown away.
-2. The subset's rules and diagnostics, and the differential harness against Node that every later step is measured with.
-3. The lowered form and its checker, the Swift printer, and the Swift kit, grown in the order the standard library needs them.
-4. The core of the standard library, held to upstream's tests on JavaScript and on Swift.
-5. The Apple declaration generator, the Apple platform services, the survey that orders Node's modules, and the first of those modules.
-6. CoreScript UI: Programs, the DOM and server hosts, then UIKit and AppKit, then SwiftUI.
-7. The wider library map, Kotlin with Android, and C# with Windows.
-
-Three spikes run beside the early steps, because they carry the most risk: generators in the Swift kit, reference cycles under Swift's reference counting, and the runtime that hosts SwiftUI.
+Before any of this is built broadly, one slice goes end to end as a prototype. A feature is written once as a Program with a service behind it. It runs and is tested under Node and in a browser with stock tools. Then it is compiled to Swift and presented by a native screen on an iPhone, through a view that calls at least one platform API by way of a generated declaration. Swapping the service, cancelling work in flight, and releasing a resource have to behave identically on both sides, judged by the same test. A feature that loads a list, fails, retries, and cancels is large enough. The prototype builds only as much compiler, kit, and library as that feature needs, and all of it may be thrown away. Its job is to test this vision's central claim before the rest is built.
 
 ## Verification
 
