@@ -15,7 +15,9 @@ supersedes: []
 * **Repository:** `github:corescript/core-effect-ts` (with shared conformance suite in `github:corescript/core-effect-conformance`)
 * **Targets:** Browsers, Node 26+, Cloudflare Workers (Bun via Node compatibility initially)
 * **Pinned Upstream Specification:** `effect@4.1.7` and `@effect/vitest@4.1.7` (commit `ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`, `Effect-TS/effect`)
-* **Companion Proposal:** [Proposal 0001: Swift-First Effect Projection](0001-swift-effect-projection.md) (`github:corescript/core-effect-swift`)
+* **Sibling Projections:**
+  * [CS-0001: Swift-First Effect Projection](0001-swift-effect-projection.md) (`github:corescript/core-effect-swift` — `CoreEffect` / `CoreEffectRuntime`)
+  * [Rust-First Effect Projection](https://github.com/corescript/core-effect-rs/blob/main/proposals/0001-rust-effect-projection.md) (`github:corescript/core-effect-rs` — `core_effect` / `effect_rt` / `effect_std`, already under active implementation)
 * **Implementation:** Pending
 
 ## Summary
@@ -24,12 +26,12 @@ This proposal specifies the TypeScript-first projection of Effect 4, developed i
 
 - **`@corescript/std`** — a host-native JavaScript/TypeScript implementation of Effect 4's core surface: `Effect`, `Cause`, `Exit`, `Fiber`, `Scope`, `Context`, `Layer`, `ManagedRuntime`, `Scheduler`, `Clock`, `Random`, concurrency and coordination primitives, `Schedule`, `Stream` / `Sink` / `Channel` / `Pull`, `Schema` (with a decoupled synchronous kernel and programmatic AST-free AOT codec generation), core pure data structures, and `@corescript/std/testing` (`TestClock`, `TestConsole`, `TestSchema`).
 - **`@corescript/vitest`** — Vitest integration mirroring `@effect/vitest` (`it.effect`, `it.live`, `it.scoped`, `it.scopedLive`, `it.layer`, `it.prop`).
-- **`github:corescript/core-effect-conformance`** — a lightweight, language-neutral cross-runtime conformance suite (verified against pinned `effect@4.1.7`) executed by both `core-effect-ts` (CS-0002) and `core-effect-swift` (CS-0001), as well as future host-native projections (Rust, Kotlin, C#).
+- **`github:corescript/core-effect-conformance`** — a lightweight, language-neutral cross-runtime conformance suite (verified against pinned `effect@4.1.7`) executed across all three host-native Effect projections—`core-effect-ts` (CS-0002), `core-effect-swift` (CS-0001), and `core-effect-rs` (`github:corescript/core-effect-rs`)—as well as future projections (Kotlin, C#).
 
 The projection serves two roles at once:
 
 1. **Immediate TypeScript adoption for web apps and servers.** Developers and agents can write production TypeScript code against `@corescript/std` today across **browsers, Node, and Cloudflare Workers** (with Bun supported via Node compatibility initially), with drop-in API compatibility against upstream `effect@4.1.7` and measurably smaller web bundles.
-2. **Public API contract and JS-host runtime for CoreScript.** Rather than compiling `@corescript/std`'s own JavaScript implementation to Swift or other native targets, CoreScript adopts **host-native Effect runtime implementations per target language** (`core-effect-ts` for JS, `core-effect-swift` from [CS-0001](0001-swift-effect-projection.md) for Swift, and future host runtimes for Rust/Kotlin/C#). Native CoreScript backends read `@corescript/std`'s public TypeScript declarations and compiler intrinsic manifest (`corescript-intrinsics.json`) and emit direct calls to the target's host-native runtime. On JavaScript targets, `@corescript/std` *is* the host-native runtime—so its private internals prioritize **bundle size and JS runtime performance** over cross-compiling themselves to Swift.
+2. **Public API contract and JS-host runtime for CoreScript.** Rather than compiling `@corescript/std`'s own JavaScript implementation to Swift or other native targets, CoreScript adopts **host-native Effect runtime implementations per target language**: `core-effect-ts` for JS/TS, `core-effect-swift` ([CS-0001](0001-swift-effect-projection.md)) for Swift, `core-effect-rs` (`github:corescript/core-effect-rs`, already under active implementation) for Rust, and future host runtimes for Kotlin and C#. Native CoreScript backends read `@corescript/std`'s public TypeScript declarations and compiler intrinsic manifest (`corescript-intrinsics.json`) and emit direct calls to the target's host-native runtime. On JavaScript targets, `@corescript/std` *is* the host-native runtime—so its private internals prioritize **bundle size and JS runtime performance** over cross-compiling themselves to Swift.
 
 HTTP (`@corescript/std/http`, `http-api`, `rpc`), SQL (`@corescript/std/sql`, `@corescript/sql-*`), STM (`Tx*`), platform service packages (`@corescript/platform-*`), build-time bundler plugins (`@corescript/vite/*`), and CoreScript UI (`@corescript/ui*`) are explicitly deferred to follow-up proposals built on this foundation.
 
@@ -37,7 +39,7 @@ HTTP (`@corescript/std/http`, `http-api`, `rpc`), SQL (`@corescript/std/sql`, `@
 
 This proposal follows Principles 1–8 of [VISION.md](../VISION.md) and adopts the same strategic refinement introduced in [CS-0001](0001-swift-effect-projection.md):
 
-- **Host-native Effect runtimes behind one TypeScript API contract.** `VISION.md` initially sketched compiling `@corescript/std`'s TypeScript implementation itself to Swift/Kotlin/C#. Together, `CS-0001` (`core-effect-swift`) and `CS-0002` (`core-effect-ts`) refine that into host-native Effect runtime implementations per target language bound through one shared TypeScript API surface, compiler intrinsic manifest, and shared conformance suite.
+- **Host-native Effect runtimes behind one TypeScript API contract.** `VISION.md` initially sketched compiling `@corescript/std`'s TypeScript implementation itself to Swift/Kotlin/C#. Together, `core-effect-rs` (`github:corescript/core-effect-rs`), `CS-0001` (`core-effect-swift`), and `CS-0002` (`core-effect-ts`) realize that refinement as host-native Effect runtime implementations per target language bound through one shared TypeScript API surface, compiler intrinsic manifest, and shared conformance suite.
 - **Performance and bundle size come first inside `@corescript/std`'s JS internals.** Avoiding restricted CoreScript subset constructs (`Object.create`, `arguments`, `Object.setPrototypeOf`, etc.) remains the preferred default style on principle, but because `@corescript/std`'s private JS implementation is never compiled to Swift or Rust, private internals may use measured JS-specific optimizations whenever dropping them would cause a noticeable bundle-size or runtime regression. Portable user code still obeys CoreScript's subset and portability annotations strictly.
 
 ## Motivation
@@ -64,7 +66,7 @@ In addition, rotating-input benchmarks on Node 26 show that AOT-compiled `Schema
 
 ### 2. Immediate adoption aligned with host-native Effect projections
 
-Shipping `@corescript/std` and `@corescript/vitest` early lets teams and agents write web apps, servers, and shared domain logic in the exact CoreScript style immediately. Combined with [CS-0001](0001-swift-effect-projection.md) on the Swift side (`core-effect-swift`), both halves of the `@corescript/*` programming model become usable in real products right away, de-risking the compiler and proving the API and semantic contract before code generation begins.
+Shipping `@corescript/std` and `@corescript/vitest` early lets teams and agents write web apps, servers, and shared domain logic in the exact CoreScript style immediately. Combined with [CS-0001](0001-swift-effect-projection.md) on Swift (`core-effect-swift`) and the existing Rust projection (`github:corescript/core-effect-rs`), the `@corescript/*` programming model becomes usable across TypeScript, Swift, and Rust products right away—de-risking the compiler and proving the API and semantic contract across three host languages before code generation begins.
 
 ### 3. Owned compiler contract and Workers/CSP safety without upstream patch debt
 
@@ -84,9 +86,9 @@ Owning `@corescript/std` gives CoreScript full control over:
   - **70 type-level test files (`tstyche`):** 48 root core `.tst.ts` files (`packages/effect/typetest/*.tst.ts`) and 22 schema `.tst.ts` files (`packages/effect/typetest/schema/*.tst.ts`).
   - **Runnable doc examples:** All `import.meta.vitest` examples belonging to covered modules (out of 242 total files across `effect`).
 
-### Semantic intersection with Proposal 0001 (`core-effect-swift`)
+### Semantic intersection across host-native projections (`core-effect-ts`, `core-effect-swift`, `core-effect-rs`)
 
-Both `core-effect-ts` (`CS-0002`) and `core-effect-swift` (`CS-0001`)—and every future host-native projection—implement the same Effect 4 behavioral contract, mechanically verified by the shared conformance suite (`github:corescript/core-effect-conformance`):
+All three host-native Effect projections—`core-effect-ts` (`CS-0002`), `core-effect-swift` (`CS-0001`), and `core-effect-rs` (`github:corescript/core-effect-rs`, `core_effect` over `effect_rt` / `effect_std` / `effect_testing`)—along with every future projection (Kotlin, C#) implement the same Effect 4 behavioral contract, mechanically verified by the shared conformance suite (`github:corescript/core-effect-conformance`):
 
 - `Effect<A, E, R>` lazy, reusable descriptions of computations.
 - `Cause<E>` as a flat sequence of typed `Reason<E>` entries (`Fail<E>`, `Die`, `Interrupt`) with per-reason annotations—matching Effect 4's flat `reasons: ReadonlyArray<Reason<E>>` model.
@@ -125,7 +127,7 @@ github:corescript/core-effect-ts
 2. **Mirror Effect 4's package exports:** `@corescript/std` exports `.` (root barrel), `./*` (per-module subpaths such as `@corescript/std/Effect`, `@corescript/std/Schema`, `@corescript/std/Stream`), `./testing`, `./schema`, and `./package.json`. A bundler alias (`"effect": "@corescript/std"`) works for every covered module with one configuration line.
 3. **Published artifacts:** Every published tarball of `@corescript/std` includes:
    - Compiled ESM JavaScript (`dist/esm/*.js`), `.d.ts` declarations, and source maps under standard `types` / `import` / `default` export conditions, with `"sideEffects": false` for aggressive tree-shaking in Rollup, Rolldown, esbuild, and Vite.
-   - **`corescript-intrinsics.json`** — the machine-readable compiler contract manifest mapping public `@corescript/std` exports to cross-host intrinsic IDs, recognized nominal class factories, `dual` overload pairs, and `@corescript-js-only` portability tags, consumed by future native CoreScript backends (`core-effect-swift`, etc.).
+   - **`corescript-intrinsics.json`** — the machine-readable compiler contract manifest mapping public `@corescript/std` exports to cross-host intrinsic IDs, recognized nominal class factories, `dual` overload pairs, and `@corescript-js-only` portability tags, consumed by native CoreScript backends targeting `core-effect-swift` (`CoreEffectRuntime`), `core-effect-rs` (`effect_rt`), and future host runtimes (Kotlin, C#).
    - Version-pinned **`LLMS.md`** (and per-topic `ai-docs/`) generated from type-checked runnable examples, teaching CoreScript's preferred portable function spellings (`Context.Service<Shape>("id")`, `Schema.Struct(...)`, `Effect.fn(...)`) while documenting upstream compatibility forms.
 4. **Preserve Effect 4 `TypeId` string brands:** Runtime type-brand constants (`"~effect/Effect"`, `"~effect/Cause"`, `"~effect/Cause/Reason"`, `"~effect/Exit"`, `"~effect/Stream"`, `"~effect/Context/Service"`, etc.) match `effect@4.1.7` verbatim so upstream type tests, `is*` guards, and aliased third-party code interoperate cleanly. Two Effect runtimes must never run side-by-side in one application.
 
@@ -216,11 +218,11 @@ The following module families and packages are **out of scope** for CS-0002 and 
 
 ## Compiler Contract and Internal Implementation Policy
 
-Because CoreScript uses **host-native Effect runtime implementations per target language**, `@corescript/std` separates two distinct contracts: its **public API & compiler contract** (which binds all portable user code across JS, Swift, and future native targets) and its **private JS implementation** (which runs only on JS targets and optimizes first for bundle size and speed).
+Because CoreScript uses **host-native Effect runtime implementations per target language**, `@corescript/std` separates two distinct contracts: its **public API & compiler contract** (which binds all portable user code across JS, Swift, Rust, and future native targets) and its **private JS implementation** (which runs only on JS targets and optimizes first for bundle size and speed).
 
 ### Part A — Public API and Compiler Contract (Strict Portability & Static Binding)
 
-1. **Cross-host intrinsic manifest (`corescript-intrinsics.json`):** Every core runtime API (`Effect`, `Cause`, `Exit`, `Fiber`, `Scope`, `Context`, `Layer`, `ManagedRuntime`, `Scheduler`, `Clock`, `TestClock`, `Ref`, `Deferred`, `Queue`, `PubSub`, `Schedule`, etc.) is mapped in `corescript-intrinsics.json` to a stable cross-host intrinsic ID aligned 1-to-1 with [CS-0001](0001-swift-effect-projection.md)'s `CoreEffectRuntime` (`github:corescript/core-effect-swift`) and future host runtimes (Rust, Kotlin, C#). Native CoreScript backends bind calls through `@corescript/std`'s `.d.ts` + manifest directly to the host-native runtime without ever compiling `@corescript/std`'s JS implementation.
+1. **Cross-host intrinsic manifest (`corescript-intrinsics.json`):** Every core runtime API (`Effect`, `Cause`, `Exit`, `Fiber`, `Scope`, `Context`, `Layer`, `ManagedRuntime`, `Scheduler`, `Clock`, `TestClock`, `Ref`, `Deferred`, `Queue`, `PubSub`, `Schedule`, etc.) is mapped in `corescript-intrinsics.json` to a stable cross-host intrinsic ID aligned 1-to-1 with [CS-0001](0001-swift-effect-projection.md)'s `CoreEffectRuntime` (`github:corescript/core-effect-swift`), `core-effect-rs`'s `effect_rt` (`github:corescript/core-effect-rs`), and future host runtimes (Kotlin, C#). Native CoreScript backends bind calls through `@corescript/std`'s `.d.ts` + manifest directly to the host-native runtime without ever compiling `@corescript/std`'s JS implementation.
 2. **Finite recognized nominal factories:** `@corescript/std` supports both CoreScript's preferred portable function spellings (`const CartStore = Context.Service<CartStore>("shop/CartStore")`, `Schema.Struct(...)`) and upstream's class-extension spellings (`Context.Service<Self, Shape>()("id")`, `Schema.TaggedError`, `Schema.Class`, `Schema.TaggedClass`, `Data.TaggedError`, `Data.Error`, `Data.Class`). The exact allowlist is recorded in `corescript-intrinsics.json` so native front ends recognize each declaration statically as a nominal type.
 3. **Compiler-resolvable `dual` signatures:** Public `dual` functions declare explicit data-first and data-last TypeScript overloads and register their overload pairing in `corescript-intrinsics.json`. Native CoreScript backends resolve direct calls statically to the matching host-native overload with zero runtime dispatch.
 4. **Honest public types:** Zero value-level `any` in public runtime signatures. Type-level wildcard `any` is restricted strictly to erased conditional/variance helper types (e.g., `export type Any = Effect<any, any, any>`) where TypeScript's variance rules require a wildcard and no runtime value ever carries `any`.
@@ -284,7 +286,7 @@ Compatibility with pinned `effect@4.1.7` (`ddc5b589c6`) is the default for every
 
 ### Supported on JS targets, marked `@corescript-js-only` for native portability
 
-These APIs remain available in `@corescript/std` on JavaScript targets (so existing `effect@4.1.7` code and upstream tests work as a drop-in alias, and tree-shake to zero bytes when unused), but are annotated `@corescript-js-only` in `corescript-intrinsics.json` and refused by CoreScript's checker when compiling portable shared code for native targets (`core-effect-swift`, future Rust/Kotlin/C#):
+These APIs remain available in `@corescript/std` on JavaScript targets (so existing `effect@4.1.7` code and upstream tests work as a drop-in alias, and tree-shake to zero bytes when unused), but are annotated `@corescript-js-only` in `corescript-intrinsics.json` and refused by CoreScript's checker when compiling portable shared code for native targets (`core-effect-swift`, `core-effect-rs`, and future Kotlin/C# hosts):
 
 | ID | API | Why JS-only | Portable CoreScript rewrite (taught in `LLMS.md`) |
 | --- | --- | --- | --- |
@@ -298,7 +300,7 @@ Any additional deviation discovered during implementation must be proposed, revi
 
 ## Shared Cross-Runtime Conformance Suite (`github:corescript/core-effect-conformance`)
 
-Because `core-effect-ts` (`CS-0002`), `core-effect-swift` (`CS-0001`), and future host-native Effect projections (Rust, Kotlin, C#) are independent implementations of the same Effect 4 contract, trusting each repo's hand-translated tests alone risks silent semantic drift. To make cross-host agreement mechanical (Principles 3 and 5), we define a small, language-neutral conformance repository: **`github:corescript/core-effect-conformance`**, pinned by exact git commit SHA in every host runtime's CI.
+Because `core-effect-ts` (`CS-0002`), `core-effect-swift` (`CS-0001`), `core-effect-rs` (`github:corescript/core-effect-rs`), and future host-native Effect projections (Kotlin, C#) are independent implementations of the same Effect 4 contract, trusting each repo's hand-translated tests alone risks silent semantic drift. To make cross-host agreement mechanical (Principles 3 and 5), we define a small, language-neutral conformance repository: **`github:corescript/core-effect-conformance`**, pinned by exact git commit SHA in every host runtime's CI.
 
 ### Design principles
 
@@ -378,7 +380,7 @@ Example fixture (`scenarios/scope/lifo-finalizers-on-interrupt.json`):
 }
 ```
 
-Both `core-effect-ts` (on Node 26, Chromium, and `workerd`) and `core-effect-swift` (via `swift test` in `CS-0001`) execute this exact fixture and assert identical `exit` structure and ordered `events` traces. Any future Rust, Kotlin, or C# runtime joins the same guarantee by writing one ~300–500 LOC runner against the same pinned commit SHA.
+`core-effect-ts` (on Node 26, Chromium, and `workerd`), `core-effect-swift` (via `swift test` in `CS-0001`), and `core-effect-rs` (via `cargo test` against `core_effect` / `effect_testing`) all execute this exact fixture and assert identical `exit` structure and ordered `events` traces. Any future Kotlin or C# runtime joins the same guarantee by writing one ~300–500 LOC runner against the same pinned commit SHA.
 
 ## Verification and Acceptance Criteria
 
@@ -422,7 +424,7 @@ Wrapping `effect@4.1.7` avoids reimplementing the runtime, but directly violates
 
 ### Enforcing strict CoreScript subset purity inside `@corescript/std`'s private JS internals
 
-Requiring every private line of `packages/std/src/internal/**` to obey CoreScript's native-compilation subset would only be necessary if the CoreScript compiler compiled `@corescript/std`'s JS interpreter to Swift/Kotlin/C#. Because CoreScript instead ships dedicated host-native Effect runtimes (`core-effect-swift`, future Rust/Kotlin/C#) behind one shared TypeScript API contract, forcing JS internals to take bundle-size or throughput regressions to satisfy a native compiler that never compiles them is pure downside. Keeping clean subset-friendly style as the default while allowing benchmark-justified JS optimizations inside `src/internal/**` delivers the best JS bundles and runtime speed with zero compromise on public portability.
+Requiring every private line of `packages/std/src/internal/**` to obey CoreScript's native-compilation subset would only be necessary if the CoreScript compiler compiled `@corescript/std`'s JS interpreter to Swift/Kotlin/C#. Because CoreScript instead ships dedicated host-native Effect runtimes (`core-effect-swift`, `core-effect-rs`, and future Kotlin/C# runtimes) behind one shared TypeScript API contract, forcing JS internals to take bundle-size or throughput regressions to satisfy a native compiler that never compiles them is pure downside. Keeping clean subset-friendly style as the default while allowing benchmark-justified JS optimizations inside `src/internal/**` delivers the best JS bundles and runtime speed with zero compromise on public portability.
 
 ### Designing a brand-new, smaller TypeScript Effect API
 
@@ -436,8 +438,8 @@ Specifying the entire full-stack surface in one proposal would delay landing the
 
 All open questions raised during initial review of PR #6 have been resolved:
 
-1. **Host-native runtime strategy & JS internal policy:** Native targets bind to host-native Effect runtimes (`core-effect-swift`, future Rust/Kotlin/C#) through `@corescript/std`'s public API + `corescript-intrinsics.json` rather than compiling `@corescript/std`'s JS internals. Avoiding restricted subset constructs inside `src/internal/**` remains the default style on principle, but bundle size and JS runtime performance take precedence via measured internal escape hatches.
+1. **Host-native runtime strategy & JS internal policy:** Native targets bind to host-native Effect runtimes (`core-effect-swift`, `core-effect-rs`, and future Kotlin/C# runtimes) through `@corescript/std`'s public API + `corescript-intrinsics.json` rather than compiling `@corescript/std`'s JS internals. Avoiding restricted subset constructs inside `src/internal/**` remains the default style on principle, but bundle size and JS runtime performance take precedence via measured internal escape hatches.
 2. **STM (`Tx*` modules):** Deferred to a follow-up proposal.
 3. **Proxy-based upstream conveniences (`Data.taggedEnum`, `Equal.byReference`, `Layer.mock`):** Kept working on JS targets for drop-in `effect@4.1.7` parity (tree-shaken to 0 bytes when unused) and marked `@corescript-js-only` (`PORT-001`–`PORT-003`) in the compiler contract so portable shared code targeting native hosts gets static refusals and rewrites; `LLMS.md` teaches the portable idioms by default. `SchemaJITCompiler` (`new Function`) remains omitted everywhere (`DEV-001`).
 4. **AST-free `Schema` AOT delivery:** Scoped to the programmatic `SchemaAOTCompiler` API in CS-0002; build-time bundler plugins (`@corescript/vite/*`) are deferred to a future proposal.
-5. **Shared cross-runtime conformance testing:** Specified via `github:corescript/core-effect-conformance` (declarative JSON runtime scenarios + data/schema vectors verified against pinned `effect@4.1.7` and executed by both `core-effect-ts` and `core-effect-swift`).
+5. **Shared cross-runtime conformance testing:** Specified via `github:corescript/core-effect-conformance` (declarative JSON runtime scenarios + data/schema vectors verified against pinned `effect@4.1.7` and executed across `core-effect-ts`, `core-effect-swift`, and `core-effect-rs`, plus future Kotlin/C# runtimes).
