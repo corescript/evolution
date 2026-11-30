@@ -162,9 +162,11 @@ Swift's rules have no formal specification to prove any of this against, so the 
 NativeScript exposes platform SDKs to TypeScript as generated declarations, and its [9.1 announcement](https://blog.nativescript.org/nativescript-9-1-announcement/) states the idea in two sentences: "NativeScript's model has never had a bridge to author. iOS and Android APIs are exposed to TypeScript directly, through declarations generated from the platform SDKs, and the runtime marshals the call." CoreScript keeps the declarations and removes the runtime. The compiler writes the call.
 
 ```ts
-const button = UIButton.new();
-button.setTitleForState("Save", UIControlState.Normal);
-button.enabled = false;
+import { UIButton, UIControl } from "@corescript/apple/UIKit";
+
+const button = new UIButton();
+button.setTitle("Save", { for: UIControl.State.normal });
+button.isEnabled = false;
 ```
 
 ```swift
@@ -173,7 +175,7 @@ button.setTitle("Save", for: .normal)
 button.isEnabled = false
 ```
 
-The TypeScript above uses the names NativeScript's declarations give UIKit, which come from Objective-C selectors. Whether CoreScript spells an API that way or from its Swift name is an [open question](#open-questions). The requirement is fixed either way: each declaration corresponds to exactly one platform declaration, so a use in TypeScript becomes one expression in the host language, and nothing is wrapped, renamed by hand, or reduced to what several platforms share.
+The names are Swift's. A declaration is spelled as Swift spells it, an argument label is a key in an object literal that follows the unlabeled arguments, and each framework is a module imported by name. NativeScript's declarations are ambient and take their names from Objective-C selectors, as in `setTitleForState`. The generator has to read Swift's description of the SDK to reach SwiftUI at all, so Swift's names are the ones it has for every API. The requirement behind the spelling is fixed: each declaration corresponds to exactly one platform declaration, so a use in TypeScript becomes one expression in the host language, and nothing is wrapped, renamed by hand, or reduced to what several platforms share.
 
 The declarations are generated from what each platform publishes about itself: Swift's symbol graphs and module interfaces together with Clang's reading of C and Objective-C headers on Apple platforms, class files and Kotlin metadata on Android, and Windows metadata files for WinRT. A Swift package or a Gradle dependency goes through the same generator, so a third-party SDK is used the same way as the platform's own.
 
@@ -183,7 +185,9 @@ Emitting Swift also checks the declarations. One that misstates a type or names 
 
 A declaration file cannot say everything the compiler needs. Whether a type is a value or a reference, what a parameter's argument label is, whether a call throws or suspends, which actor it is isolated to, and which OS version introduced it are facts the generator writes beside the declarations, in a form the compiler reads. Apple's API notes are the precedent for keeping such facts in a sidecar.
 
-The surface is large. NativeScript's UIKit declarations run to 44,940 lines, and its merged declarations for Android API levels 21 through 37 run to 211,161. Declarations are therefore packaged per framework, so a project pays checking time only for the frameworks it uses.
+A platform value type such as `CGRect` is declared read-only. Swift copies such a value on assignment where JavaScript would share it, and platform code has no JavaScript build to act as an oracle. With no way to change one in place, the difference cannot be observed.
+
+The surface is large. NativeScript's UIKit declarations run to 44,940 lines, and its merged declarations for Android API levels 21 through 37 run to 211,161. Declarations are therefore split by framework, each one a module of its own, so a project pays checking time only for the frameworks it imports. Each module also ships a stand-in for Node to load, so that a view can be tested there against a test host.
 
 Only platform code imports them: a UIKit view, the adapter for a native control, the Apple implementation of a service or of a Node module. Shared code reaches the platform through those modules and services, described in the next two sections. For an agent the arrangement is cheap to learn. The same NativeScript announcement reports a study by Agent Tokenomics in which an agent with typed access to platform APIs spent 52.8K output tokens on its first native feature and 15.4K on its second, because the pattern carried over.
 
@@ -217,7 +221,9 @@ A call that reads the same in both languages can select different declarations. 
 
 A type the host computes is never printed. Shared code keeps the rule that a printer leaves its host nothing to decide. Code that builds SwiftUI views cannot keep it, so there the printer either leaves the result to Swift, in a builder body whose children are each a bound call, or erases it. Erasure works today: both rejected functions above compile under Swift 6, with warnings as errors, once every node is wrapped in `AnyView` and every generic argument and key path is written out. Apple's [documentation](https://developer.apple.com/documentation/swiftui/anyview) gives the price: "Whenever the type of view used with an `AnyView` changes, the old hierarchy is destroyed and a new hierarchy is created for the new type."
 
-Swift written by hand stays available, and here it is cheap. A view that no declaration can express is written in Swift, in the app or in a package, and the declaration generator reads that module like any other, so the boundary is typed.
+Each Swift feature with no TypeScript counterpart gets one mapping, fixed in the generator and proven by compiling every declaration it produces: protocols with associated types, opaque types, result builders, property wrappers, key paths, macros, and actors. SwiftUI uses every one of them. Where a mapping would need a type the host computes, the declaration erases it. The mappings themselves are still to be designed, one proposal at a time.
+
+Swift written by hand covers whatever is left, and here it is cheap. A view that no declaration can express is written in Swift, in the app or in a package, and the declaration generator reads that module like any other, so the boundary is typed.
 
 The promise of [one checker](#one-checker-decides) therefore reaches platform code in two steps. For the first kind of API, binding each declaration and compiling it once against the SDK is enough. For the second, the promise covers what the generator has bound and the front end can check. A rule that neither one catches is found when the native build compiles the module, reported at the TypeScript line, and counted as a gap in the declarations. The order of work follows: UIKit and AppKit first, and SwiftUI once a spike has settled these mappings.
 
@@ -392,20 +398,24 @@ These design choices make per-toolkit views workable at the scale of an SDK:
 - Native controls enter through one adapter protocol. An element definition names the native object to create, how each property is applied and reset, how each event is observed and released, how children attach, and what is cleaned up when the element goes away. It is where platform declarations enter a view layer. The example below shows creation, two properties, and one event.
 
 ```ts
+import { UIButton, UIControl } from "@corescript/apple/UIKit";
+import { Element } from "@corescript/ui";
+import { Control } from "@corescript/ui-uikit";
+
 export const Button = Element.define({
   name: "UIKit.UIButton",
-  create: () => UIButton.new(),
+  create: () => new UIButton(),
   properties: {
     title: (button, value: string | undefined) => {
-      button.setTitleForState(value ?? null, UIControlState.Normal);
+      button.setTitle(value, { for: UIControl.State.normal });
     },
     enabled: (button, value: boolean | undefined) => {
-      button.enabled = value ?? true;
+      button.isEnabled = value ?? true;
     },
   },
   events: {
     primaryAction: (button, emit) =>
-      Control.observe(button, UIControlEvents.PrimaryActionTriggered, () => emit(undefined)),
+      Control.observe(button, UIControl.Event.primaryActionTriggered, () => emit(undefined)),
   },
 });
 ```
@@ -524,13 +534,6 @@ The compiler:
 - How does the kit's generator suspend a body? It has to preserve `throw`, `return`, `finally`, interruption, and delegation through `yield*`. The candidates are continuations that the compiler makes from the body, as in nativescript-compiler; an ordinary `async` body that the kit resumes through an executor of its own, which leaves the compiler nothing to lower, cost four times as much per step in our first measurement, and puts the body outside the isolation that Swift checks for the rest of the program; and a state machine made by the compiler, which was the fastest by a wide margin and is the most compiler work. We lean toward continuations first, because they are that compiler's answer, and toward a state machine later for the generators that measurement shows are hot.
 - How are reference cycles collected on Swift? A weak back reference placed by the compiler can free a parent that a live child could still reach in JavaScript, so weak references alone change behavior. The candidates are a cycle collector in the kit, rules in the subset that prevent the common cycles, and nativescript-compiler's weak references configured by hand. We lean toward a cycle collector if a spike shows that one is affordable beside reference counting, and toward that compiler's design otherwise.
 - How does a worker map onto Swift's concurrency? The interface is Effect's. nativescript-compiler's kit runs each worker on a thread of its own, in a realm with its own globals, timers, and microtasks, and passes messages between threads as structured clones. An actor serializes access without promising JavaScript's order of jobs, so a runtime needs a queue of its own whichever primitive carries it. The candidates are a thread per worker, as in that kit, and an actor per worker with an executor the kit supplies. We lean toward starting from that kit's design behind Effect's interface, and toward measuring a long scrolling list with work in a worker before building on it.
-
-Platform declarations:
-
-- Are Apple's APIs spelled from their Objective-C selectors or from their Swift names, and how is an argument label written in TypeScript? Folding labels into the method name, as NativeScript does, and passing labeled arguments as an object literal are the candidates. We lean toward Swift names, because the generator has to read Swift's description of the SDK to reach SwiftUI at all, and have no leaning yet on labels.
-- What does assignment mean for a platform value type such as `CGRect`? Swift copies it and JavaScript would share it, and platform code has no JavaScript build to act as an oracle. We lean toward declaring platform value types as read-only, so that the difference cannot be observed.
-- How do Swift features with no TypeScript counterpart appear: protocols with associated types, opaque types, result builders, property wrappers, key paths, macros, and actors? SwiftUI uses every one of them. We lean toward one mapping per feature, fixed in the generator and proven by compiling each declaration it produces, with erasure where a mapping would need a type the host computes and hand-written Swift for whatever is left. The mappings themselves are undecided.
-- Are platform declarations ambient, as NativeScript's are, or modules imported by name? Imports make per-framework loading explicit, and they need something for Node to load when a view is tested there. We lean toward imports, with an empty implementation published for test hosts.
 
 Node's APIs:
 
