@@ -15,7 +15,7 @@ CoreScript is a way to write that whole product in TypeScript. It has five parts
 - A strict subset of TypeScript. A CoreScript program is an ordinary TypeScript program, accepted by every tool that accepts TypeScript, written without the features that only a JavaScript engine can run.
 - A compiler from that subset to native platforms. Its first back end prints Swift source, with Kotlin and C# to follow, and the app that ships contains no JavaScript engine. On the web and on servers the same source runs as JavaScript, and no compiler of ours is needed.
 - TypeScript declarations generated from each platform's SDK, which describe its APIs exactly as they exist there, so that code written against UIKit or SwiftUI compiles call for call.
-- Node's built-in modules on every native target, as many as each platform allows, each implemented over the platform's own APIs, so that code written for Node can be compiled as well.
+- Node's built-in modules on every native target, as many as each platform allows, each implemented over the platform's own APIs, so that packages written for Node can be compiled as well.
 - The Effect programming model as the standard library. First-party packages under `@corescript/*` provide Effect's API from an implementation of our own. One of them, CoreScript UI, builds on Effect UI so that a feature's behavior is written once and its view once per toolkit.
 
 The language is TypeScript, unchanged. A language of our own, or a dialect of TypeScript, could add clauses for failure and capabilities, value types, pattern matching, and actors, and it would need a compiler and tools to hold them. [Effect](https://effect.website) makes the clauses unnecessary: it states how a function can fail and what it needs in an ordinary type, `Effect<Success, Failure, Requirements>`, which the stock type checker already enforces. [nativescript-compiler](https://github.com/nstudio/nativescript-compiler), published in November 2026, shows that a compiler can start without generating machine code: it compiles whole TypeScript applications to Swift and Kotlin source with no engine in the release build, and it checks its output against Node.
@@ -189,7 +189,7 @@ A platform value type such as `CGRect` is declared read-only. Swift copies such 
 
 The surface is large. NativeScript's UIKit declarations run to 44,940 lines, and its merged declarations for Android API levels 21 through 37 run to 211,161. Declarations are therefore split by framework, each one a module of its own, so a project pays checking time only for the frameworks it imports. Each module also ships a stand-in for Node to load, so that a view can be tested there against a test host.
 
-Only platform code imports them: a UIKit view, the adapter for a native control, the Apple implementation of a service or of a Node module. Shared code reaches the platform through those modules and services, described in the next two sections. For an agent the arrangement is cheap to learn. The same NativeScript announcement reports a study by Agent Tokenomics in which an agent with typed access to platform APIs spent 52.8K output tokens on its first native feature and 15.4K on its second, because the pattern carried over.
+Only platform code imports them: a UIKit view, the adapter for a native control, the Apple implementation of a service. Shared code reaches the platform through services and through Node's modules, described in the next two sections. For an agent the arrangement is cheap to learn. The same NativeScript announcement reports a study by Agent Tokenomics in which an agent with typed access to platform APIs spent 52.8K output tokens on its first native feature and 15.4K on its second, because the pattern carried over.
 
 ### What a declaration cannot carry
 
@@ -231,13 +231,13 @@ The promise of [one checker](#one-checker-decides) therefore reaches platform co
 
 A module that imports `node:fs`, `node:path`, or `node:crypto` compiles for a native target like any other. CoreScript provides Node's built-in modules there, as many of them as each platform allows, and it implements each one over the platform's own APIs, as principle 6 asks: files over Foundation's `FileManager`, hashes and ciphers over CryptoKit, sockets over the Network framework, compression over the Compression framework, and `node:sqlite` over the SQLite library that Apple ships. The globals Node defines belong to the same effort, from `Buffer` and `process` to the ones it shares with browsers, such as `fetch`, `URL`, and the timers.
 
-The reason is everything already written for Node. A package that parses, formats, or speaks a protocol usually imports a few of these modules, and without them each such package has to be ported. With them, a package that otherwise stays inside the subset compiles as it is, and so does server code a product already has. Agents arrive knowing these APIs as well.
+They are there for dependencies. A package that parses, formats, or speaks a protocol usually imports a few of these modules, and without them each such package has to be ported. With them, a package that otherwise stays inside the subset compiles as it is. Which modules come first follows from that purpose: a survey of the packages a CoreScript product is most likely to depend on, and of the Node modules each of them imports, sets the order.
 
-Node 26 has 46 built-in modules. Some are plain computation, such as `node:path`, `node:url`, `node:events`, and `node:util`, and those are written once, in the subset, for every host. Most reach the operating system, and we expect to write each of those per platform, in TypeScript, against the generated declarations of the previous section. A few cannot exist in a compiled app. `node:vm` and `node:repl` evaluate source text and are refused as limits, and `node:child_process` has nothing beneath it on iOS, where an app cannot start a process. Browsers provide none of them, so shared code that imports one runs on servers and in native apps and stays out of the web build unless a bundler supplies a substitute. Availability differs from target to target, and meaning does not.
+Node 26 has 46 built-in modules. Some are self-contained, such as `node:path`, `node:url`, `node:events`, and `node:util`. Those are written in TypeScript, or taken from an existing TypeScript implementation, and compiled for every host like any other shared code. Most reach the operating system, and each of those is written by hand in the host language, as part of that host's kit, directly over the platform's APIs. A few cannot exist in a compiled app. `node:vm` and `node:repl` evaluate source text and are refused as limits, and `node:child_process` has nothing beneath it on iOS, where an app cannot start a process. Browsers provide none of them, so shared code that imports one runs on servers and in native apps and stays out of the web build unless a bundler supplies a substitute. Availability differs from target to target, and meaning does not.
 
 Node's documented behavior is the specification, and Node's own test suite is the oracle, as it is for [Bun](https://bun.com/docs/runtime/nodejs-compat) and [Deno](https://docs.deno.com/runtime/fundamentals/node/), which each publish how much of that suite they pass. Types come from `@types/node`, as in any Node project, and the compiler knows which members each target implements. A member that a target lacks is refused at build time, with the module and the member named. It is never a function that exists and throws when called, which is also the rule NativeScript's runtime follows for its own built-in modules.
 
-These modules are for compatibility. A product's own shared code uses the services of the next section, which state what they need in a type and can be replaced in a test, and a platform package implements each service directly over the platform, with no Node module in between.
+These modules are for compatibility. A product's own shared code uses the services of the next section, which state what they need in a type and can be replaced in a test. A platform package implements each service directly over the platform's own frameworks, Foundation among them, with no Node module in between.
 
 ## The Effect programming model
 
@@ -444,7 +444,7 @@ A Program is also what an agent can verify without a screen. Its `update` is a p
 - The compiler, written in Rust, which lowers TypeScript to a checked intermediate form that back ends plug into. The first back end prints Swift source, and printers for Kotlin and C# follow.
 - A kit per host language, written by hand in that language.
 - A declaration generator per platform SDK.
-- Node's built-in modules for each native host, implemented over the platform's APIs.
+- Node's built-in modules for each native host, with the ones that reach the operating system written in the host language over the platform's APIs.
 - The `@corescript/*` libraries, CoreScript UI among them.
 
 We build no parser, type checker, language server, formatter, bundler, test runner, package registry, or source control. A language of our own would need most of them.
@@ -461,7 +461,7 @@ We propose this order:
 2. The subset's rules and diagnostics, and the differential harness against Node that every later step is measured with.
 3. The lowered form and its checker, the Swift printer, and the Swift kit, grown in the order the standard library needs them.
 4. The core of the standard library, held to upstream's tests on JavaScript and on Swift.
-5. The Apple declaration generator, the Apple platform services, and the first of Node's modules.
+5. The Apple declaration generator, the Apple platform services, the survey that orders Node's modules, and the first of those modules.
 6. CoreScript UI: Programs, the DOM and server hosts, then UIKit and AppKit, then SwiftUI.
 7. The wider library map, Kotlin with Android, and C# with Windows.
 
@@ -534,12 +534,6 @@ The compiler:
 - How does the kit's generator suspend a body? It has to preserve `throw`, `return`, `finally`, interruption, and delegation through `yield*`. The candidates are continuations that the compiler makes from the body, as in nativescript-compiler; an ordinary `async` body that the kit resumes through an executor of its own, which leaves the compiler nothing to lower, cost four times as much per step in our first measurement, and puts the body outside the isolation that Swift checks for the rest of the program; and a state machine made by the compiler, which was the fastest by a wide margin and is the most compiler work. We lean toward continuations first, because they are that compiler's answer, and toward a state machine later for the generators that measurement shows are hot.
 - How are reference cycles collected on Swift? A weak back reference placed by the compiler can free a parent that a live child could still reach in JavaScript, so weak references alone change behavior. The candidates are a cycle collector in the kit, rules in the subset that prevent the common cycles, and nativescript-compiler's weak references configured by hand. We lean toward a cycle collector if a spike shows that one is affordable beside reference counting, and toward that compiler's design otherwise.
 - How does a worker map onto Swift's concurrency? The interface is Effect's. nativescript-compiler's kit runs each worker on a thread of its own, in a realm with its own globals, timers, and microtasks, and passes messages between threads as structured clones. An actor serializes access without promising JavaScript's order of jobs, so a runtime needs a queue of its own whichever primitive carries it. The candidates are a thread per worker, as in that kit, and an actor per worker with an executor the kit supplies. We lean toward starting from that kit's design behind Effect's interface, and toward measuring a long scrolling list with work in a worker before building on it.
-
-Node's APIs:
-
-- Which modules come first? We lean toward the order in which a product's dependencies need them, beginning with the modules that are plain computation, then files, cryptography, and sockets.
-- Are the modules written in TypeScript over the generated declarations, or in the host language inside the kit? TypeScript keeps one way of writing platform code and exercises the declarations, and a hot path such as `Buffer` may need the host language. We lean toward TypeScript, with exceptions decided by measurement.
-- Do platform services sit on these modules or beside them? Building the Apple services on Node's modules would give every native host one implementation of each service, at the price of a larger app and of Node's semantics between a service and the platform. We lean toward building each service directly on the platform, and toward a Node module underneath only until that is done.
 
 The libraries:
 
