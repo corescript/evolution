@@ -3,7 +3,7 @@ id: proposal.0002
 title: TypeScript-First Effect Projection (@corescript/std and @corescript/vitest)
 authors: [Mark Malstrom]
 status: draft
-pull-request: ""
+pull-request: https://github.com/corescript/evolution/pull/6
 supersedes: []
 ---
 
