@@ -160,12 +160,15 @@ The implementation lives in `github:corescript/core-effect-swift` as a single Sw
 
 ```text
 github:corescript/core-effect-swift
+├── AGENTS.md                # Repository conventions & Workbench preview contract
 ├── Package.swift
 ├── Sources/
 │   ├── CoreEffectRuntime/   # Low-level erased runtime & CoreScript compiler target
 │   ├── Effect/              # High-level typed Swift API (Effect<Success, Failure, Requirements>)
 │   ├── EffectMacros/        # SwiftSyntax 604 compiler plugin (#effect, #yield, @Service, etc.)
 │   └── EffectTesting/       # TestClock, TestExecutor, TestRandom, TestLogger, Swift Testing helpers
+├── Examples/
+│   └── CartDemo/            # Runnable example program (Workbench preview for API evaluation)
 ├── Tests/
 │   ├── CoreEffectRuntimeTests/
 │   ├── EffectTests/         # Ported Effect 4.1.7 oracle suite
@@ -195,6 +198,7 @@ github:corescript/core-effect-swift
 | `Effect` | Library | Hand-written Swift applications | Strongly typed `Effect<Success, Failure, Requirements>`, `ScopedEffect<Success, Failure, Requirements>`, `Cause<Failure>`, `Exit<Success, Failure>`, `Fiber<Success, Failure>`, `Scope`, `Context`, `ServiceKey`, `ServiceWitness`, `ReferenceKey`, `Layer<Out, Failure, In>`, `ManagedRuntime<Out, LayerFailure>`, `Schedule`, concurrency primitives (`Ref`, `Deferred`, `Queue`, `PubSub`, `Semaphore`, `Latch`, `FiberSet`/`Map`/`Handle`), and Swift interop. Re-exports macro declarations from `EffectMacros`. |
 | `EffectMacros` | CompilerPlugin | Compile-time expansion | Implements `#effect`, `#scoped`, `#scopedEffect`, `#yield`, `#mergeLayers`, `#provide`, `#provideService`, `@EffectFn`, `@Service`, and `@Environment` using `swift-syntax`. |
 | `EffectTesting` | Library | Unit & integration tests | `TestClock`, `TestExecutor`, `TestRandom`, `TestLogger`, and Swift Testing (`Testing`) helpers. |
+| `CartDemo` (`Examples/CartDemo`) | Executable | Workbench preview & human API evaluation | Runnable example program written strictly against the public `Effect` API, executed via `swift run CartDemo` as the end-of-implementation Workbench preview. |
 
 ### Two-Layer Contract & Zero Duplication
 
@@ -1077,7 +1081,7 @@ Per Principle 8 (*Project the API, own the implementation*), compatibility with 
 
 ## Verification & Acceptance Criteria
 
-The implementing agent executes inside `github:corescript/core-effect-swift`, treats upstream `effect@4.1.7` (`ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`) as the behavioral oracle, and must satisfy all five verification gates:
+The implementing agent executes inside `github:corescript/core-effect-swift`, treats upstream `effect@4.1.7` (`ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`) as the behavioral oracle, and must satisfy all six verification gates:
 
 ### 1. Upstream Effect 4.1.7 Behavioral Test Suite & Cross-Runtime Conformance (Swift Testing)
 
@@ -1114,6 +1118,17 @@ Port and pass core behavioral test cases from Effect 4.1.7's runtime test suite 
 Measure and record baseline timings (in release `-O` builds) comparing:
 * 1,000,000-step pure loop via `#effect` macro CPS chain vs. `CoreGenerator` state machine vs. equivalent Swift `async/await` baseline.
 * Fiber fork + join latency on Swift Cooperative Pool vs. `CoreFIFOExecutor`.
+
+### 6. End-of-Implementation Workbench Preview: Runnable Example Program
+
+As a standing Workbench rule for `github:corescript/core-effect-swift` (and codified in the repository's `AGENTS.md` preview contract), **every implementation ends with a runnable example program written using the newly implemented public API**. Unit tests verify correctness, whereas an example program written strictly as an outside consumer is the primary artifact for human evaluation of library ergonomics, type inference, readability, and runtime behavior.
+
+For `CS-0001`, ship and run `Examples/CartDemo` (`swift run CartDemo`) importing only the public `Effect` module (no `@testable import` or `CoreEffectRuntime` internals), demonstrating:
+* `@Service` declarations (e.g., `CartStore`, `InventoryClient`, `Logger`), `@Environment` / `#mergeLayers` composition, and `ManagedRuntime` startup/disposal with observable LIFO release of `Layer.effect`-scoped resources.
+* Sequential authoring with `#effect`, `#yield`, `@EffectFn`, and `#scoped` exercising statically typed `Success`, `Failure`, and `Requirements` (including partial provision via `#provideService` or `#provide`).
+* Structured concurrency (`Effect.all`, `Effect.race`, `forkChild`) alongside concurrency primitives (`Ref`, `Queue`, `Deferred`).
+* Transient-failure retry and timeout handling with `Schedule`, plus structured interruption showing uninterruptible `ensuring` / `onInterrupt` cleanup running to completion.
+* Clear, human-readable console output covering the happy path, typed failure + retry recovery, cancellation + finalizer cleanup, and graceful shutdown — paired with a companion `EffectTesting` test running the same domain effects deterministically under `TestClock`.
 
 ---
 
