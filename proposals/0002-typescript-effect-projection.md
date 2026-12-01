@@ -284,6 +284,12 @@ Compatibility with pinned `effect@4.1.7` (`ddc5b589c6`) is the default for every
 | --- | --- | --- | --- |
 | `DEV-001` | `effect/schema/SchemaJITCompiler` (`enable`) | Uses `new Function` runtime codegen, which fails on Cloudflare Workers without `unsafe-eval`, strict browser CSP, and all native targets. | `@corescript/std/schema` `SchemaAOTCompiler` (programmatic AST-free codec generation). |
 
+### Changed on all targets
+
+| ID | Upstream behavior (`effect@4.1.7`) | Reason | What code observes instead |
+| --- | --- | --- | --- |
+| `DEV-002` | The `Equal` and `Hash` protocol methods on `Option`, `Result`, `Exit`, `Cause`, `Context`, `Duration` and the `Interrupt` reason import `Equal` and `Hash` to compare and hash nested values. | Those prototypes pinned 4.7 kB of minified structural equality and hashing into every bundle that creates such a value, even one that never compares or hashes. `Equal` and `Hash` now install their implementations into the protocol methods when they load, and every caller of the methods (`Equal.equals`, `Hash.hash`, `HashMap`, `HashSet`, `Data`, the runtime) loads them first. | Identical results wherever `Equal` or `Hash` is loaded. Calling a method by its key (`value["~effect/Equal"](other)`) in a program that never loads `Equal` throws an error naming the module, instead of answering. |
+
 ### Supported on JS targets, marked `@corescript-js-only` for native portability
 
 These APIs remain available in `@corescript/std` on JavaScript targets (so existing `effect@4.1.7` code and upstream tests work as a drop-in alias, and tree-shake to zero bytes when unused), but are annotated `@corescript-js-only` in `corescript-intrinsics.json` and refused by CoreScript's checker when compiling portable shared code for native targets (`core-effect-swift`, `core-effect-rs`, and future Kotlin/C# hosts):
@@ -388,7 +394,7 @@ Proposal 0002 cannot move to `active-review` until every gate below passes in CI
 
 1. **Upstream runtime oracle (3 runtimes):** Run every covered upstream `effect@4.1.7` runtime test file listed under [Pinned upstream oracle](#pinned-upstream-oracle), plus the `@effect/vitest` tests, against `@corescript/std` via module alias (`"effect"` → `"@corescript/std"`):
    - **Node 26:** 100% pass. The only upstream tests that do not run are those named in `core-effect-ts`'s oracle manifest, each with the deferral it exercises or its ledger ID: `DEV-001` excludes the 4 `SchemaJITCompiler*` test files and skips, by name, the cases in other schema compiler test files that enable the JIT compiler; cases in covered files that use a deferred module (such as `Effect.tx` with `TxRef`) are skipped by name, citing the deferral.
-   - **Cloudflare Workers (`workerd` via `@cloudflare/vitest-pool-workers`):** Full core, concurrency, stream, and schema suites pass with zero global-scope I/O errors and zero dangling handles.
+   - **Cloudflare Workers (`workerd` via `@cloudflare/vitest-plugin`, the renamed successor of `@cloudflare/vitest-pool-workers`, which supports Vitest 5):** Full core, concurrency, stream, and schema suites pass with zero global-scope I/O errors and zero dangling handles.
    - **Browser (headless Chromium via Vitest browser mode):** Full core, concurrency, stream, and schema suites pass, including cooperative yielding checks.
 2. **Shared cross-runtime conformance oracle:** 100% of applicable `github:corescript/core-effect-conformance` scenarios and vectors pass on Node 26, Chromium, and `workerd` (verified against the same pinned commit SHA validated on `effect@4.1.7`).
 3. **Upstream type-level oracle (`tstyche`):** All 68 covered `.tst.ts` files (45 root, 21 schema and 1 `arbitrary/`, plus a trimmed copy of `schema/SchemaCompiler.tst.ts` without its `SchemaJITCompiler` case under `DEV-001`) pass under TypeScript's strict checker against `@corescript/std` via module alias.
