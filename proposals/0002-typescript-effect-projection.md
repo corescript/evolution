@@ -262,10 +262,12 @@ Measured with the exact Rollup + esbuild + terser (gzip-9 and Brotli-11) pipelin
 | `Effect.gen` + `map` + `runSync` | 8.28 kB | 7.60 kB | ≤ 6.50 kB | Tree-shakes unused async/concurrency |
 | Async `sleep` + `promise` + `Effect.all` | 12.41 kB | 11.37 kB | ≤ 10.50 kB | Full interruption & structured concurrency |
 | `Stream.range` → `map` → `filter` → `runFold` | 10.58 kB | 9.66 kB | ≤ 9.00 kB | Full chunked backpressure & scope cleanup |
-| Service + `Layer.succeed` + `ManagedRuntime` | 12.00 kB | 11.00 kB | ≤ 10.00 kB | Full `MemoMap` sharing & `dispose` |
-| `Schema.decodeUnknownSync` (interpreted) | 21.68 kB | 19.72 kB | ≤ 9.00 kB | **0 bytes of `FiberImpl` / `Effect` runtime** |
-| `Schema.is` (type guard) | 20.82 kB | 18.98 kB | ≤ 7.00 kB | **0 bytes of `FiberImpl` / `Effect` runtime** |
+| Service + `Layer.succeed` + `ManagedRuntime` | 12.00 kB | 11.00 kB | ≤ 10.45 kB (amended from 10.00) | Full `MemoMap` sharing & `dispose` |
+| `Schema.decodeUnknownSync` (interpreted) | 21.68 kB | 19.72 kB | ≤ 10.10 kB (amended from 9.00) | **0 bytes of `FiberImpl` / `Effect` runtime** |
+| `Schema.is` (type guard) | 20.82 kB | 18.98 kB | ≤ 8.90 kB (amended from 7.00) | **0 bytes of `FiberImpl` / `Effect` runtime** |
 | `Schema` AOT (AST-free generated codec) | 23.88 kB | 21.68 kB | **≤ 5.00 kB** (smaller than interpreted) | **0 bytes of `SchemaAST` and `FiberImpl`** |
+
+Three budgets were amended during implementation to the sizes measured after two dedicated passes, because what remains in those bundles is behavior `effect@4.1.7` defines and the oracle checks. For the layer fixture that is `ManagedRuntime.runSync`'s async-effect error path, `toString` formatting of `Exit` and `Cause`, and `MemoMap`. For the two `Schema` fixtures it is the `make` getters every schema carries, `SchemaError`'s yieldability, and `is`'s defect `Cause`. Each could only reach its original target by removing one of those behaviors, so the owner chose to keep upstream behavior.
 
 Both gzip-9 and Brotli-11 are tracked in CI (since micro-optimizations can shrink gzip while inflating Brotli).
 
