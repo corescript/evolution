@@ -2,7 +2,7 @@
 id: proposal.0002
 title: TypeScript-First Effect Projection (@corescript/std and @corescript/vitest)
 authors: [Mark Malstrom]
-status: active-review
+status: implemented
 pull-request: https://github.com/corescript/evolution/pull/6
 supersedes: []
 ---
@@ -11,14 +11,14 @@ supersedes: []
 
 * **Proposal:** CS-0002 (`proposal.0002`)
 * **Author(s):** Mark Malstrom
-* **Status:** Active Review
+* **Status:** Implemented (accepted by the owner on 2026-12-04)
 * **Repository:** `github:corescript/core-effect-ts` (with shared conformance suite in `github:corescript/core-effect-conformance`)
 * **Targets:** Browsers, Node 26+, Cloudflare Workers (Bun via Node compatibility initially)
 * **Pinned Upstream Specification:** `effect@4.2.0` and `@effect/vitest@4.2.0` (release tag commit `b16fde22dd9ade441a56c0b05006b171cf3a31a8`, `Effect-TS/effect`)
 * **Sibling Projections:**
   * [CS-0001: Swift-First Effect Projection](0001-swift-effect-projection.md) (`github:corescript/core-effect-swift` — `CoreEffect` / `CoreEffectRuntime`)
   * [Rust-First Effect Projection](https://github.com/corescript/core-effect-rs/blob/main/proposals/0001-rust-effect-projection.md) (`github:corescript/core-effect-rs` — `core_effect` / `effect_rt` / `effect_std`, already under active implementation)
-* **Implementation:** Pending
+* **Implementation:** [corescript/core-effect-ts#1](https://github.com/corescript/core-effect-ts/pull/1). The first npm release of `@corescript/std` and `@corescript/vitest` is still to come: it waits for the owner to authorize Knope's release pull request.
 
 ## Summary
 
