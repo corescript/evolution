@@ -2,7 +2,7 @@
 id: proposal.0001
 title: Swift-First Effect Projection
 authors: [Mark Malstrom]
-status: draft
+status: awaiting-implementation
 pull-request: "https://github.com/corescript/evolution/pull/5"
 supersedes: []
 ---
@@ -11,7 +11,7 @@ supersedes: []
 
 * **Proposal:** CS-0001 (`proposal.0001`)
 * **Author(s):** Mark Malstrom
-* **Status:** Draft
+* **Status:** Awaiting Implementation
 * **Repository:** `github:corescript/core-effect-swift`
 * **Target:** Swift 6.4+ (`swift-tools-version: 6.4`; macOS, iOS, tvOS, visionOS, watchOS, Linux)
 * **Pinned Upstream Specification:** `effect@4.1.7` (commit `ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`, `Effect-TS/effect`)
@@ -112,7 +112,7 @@ public func loadCart(id: String) -> Effect<Cart, LoadCartError, any ProvidesCart
 }
 ```
 
-Bare `@EffectFn` automatically derives its span identifier from the enclosing module, type (if any), and function name (e.g., `CartFeature::loadCart`), removing redundant string literals; an explicit string override (`@EffectFn("loadCart")`) remains available when exact telemetry or TypeScript span parity is needed. Likewise, bare `@Service` derives a default service ID (`"ModuleName/CartStore"`), while `@Service("shop/CartStore")` pins an explicit cross-language ID for CoreScript interop.
+Bare `@EffectFn` automatically derives its span identifier from the enclosing module, type (if any), and function name (e.g., `CartFeature::loadCart`), removing redundant string literals; an explicit string override (`@EffectFn("loadCart")`) remains available when exact telemetry or TypeScript span parity is needed. Likewise, bare `@Service` derives a default service ID in the same style (`"CartFeature::CartStore"`), while `@Service("shop/CartStore")` pins an explicit cross-language ID for CoreScript interop.
 
 Or written inline as an expression using `#effect` and `#yield`:
 
@@ -514,7 +514,7 @@ public protocol CartStore: Sendable {
 
 When attached to a `protocol`, `@Service` synthesizes:
 1. A peer requirement protocol `public protocol ProvidesCartStore: Sendable { var _witness_CartStore: ServiceWitness<CartStoreService> { get } }`.
-2. A peer `ServiceKey` witness enum `public enum CartStoreService: ServiceKey` with `Service == any CartStore`, `Requirement == any ProvidesCartStore`, and `static let id = "shop/CartStore"` (or derived `"<ModuleName>/CartStore"` when `@Service` is written bare with no string argument).
+2. A peer `ServiceKey` witness enum `public enum CartStoreService: ServiceKey` with `Service == any CartStore`, `Requirement == any ProvidesCartStore`, and `static let id = "shop/CartStore"` (or derived `"<ModuleName>::CartStore"` when `@Service` is written bare with no string argument).
 3. A peer yield resolver overload `public func __resolveYield(_ type: (any CartStore).Type) -> Effect<any CartStore, Never, any ProvidesCartStore>` so `#yield(CartStore.self)` works directly across modules.
 4. `extension CartStore` factory methods (`func asLayer()`, `static func layer(_ make: ...)`) so concrete conformers (`SQLiteCartStore`, `InMemoryCartStore`) construct layers directly (`SQLiteCartStore().asLayer()`, `SQLiteCartStore.layer(#scopedEffect { ... })`) without needing a non-Swifty `CartStore.liveLayer` property.
 
@@ -1104,7 +1104,7 @@ public func loadCart(id: String) -> Effect<Cart, LoadCartError, any ProvidesCart
 * **`@Service(_ id: String? = nil)`** (`@attached(peer, names: prefixed(Provides), suffixed(Service), named(__resolveYield))` + `@attached(extension, ...)`):
   * On a `protocol` (primary Swift idiom): generates `Provides<Name>` with unforgeable `ServiceWitness<<Name>Service>`, `<Name>Service: ServiceKey`, `__resolveYield(_: (any <Name>).Type)`, and `extension <Name>` helpers (`asLayer()`, `static func layer(...)`).
   * On a `struct` (lightweight value/config service): generates `Provides<Name>`, `extension <Name>: ServiceKey`, and `asLayer()` / `layer(...)` helpers.
-  * When `id` is omitted, derives `"<ModuleName>/<TypeName>"` automatically; an explicit string (`@Service("shop/CartStore")`) pins the exact service ID for cross-language CoreScript parity.
+  * When `id` is omitted, derives `"<ModuleName>::<TypeName>"` automatically (matching `@EffectFn`'s derived identifier style); an explicit string (`@Service("shop/CartStore")`) pins the exact service ID for cross-language CoreScript parity.
 * **`@Layer`** (`@attached(member, ...)`): Applied to `struct AppLayer: ProvidesA, ProvidesB {}` (coexisting cleanly with `public struct Layer<Out, Failure, In>` in Swift 6.4), synthesizes unforgeable witness storage and a compile-time-checked static `AppLayer.make(_:_:...) -> Layer<AppLayer, E, RIn>` builder.
 * **`#mergeLayers(as: (any ProvidesA & ProvidesB).self, layerA, layerB)`**: Freestanding macro synthesizing a local unforgeable struct for inline horizontal layer merging without declaring a named `@Layer` struct.
 * **`#provideService(CartStore.self, impl, to: effect, remaining: (any ProvidesLogger).self)`** and **`#provide(layer, to: effect, remaining: (any ProvidesLogger).self)`**: Freestanding macros for sound partial service/layer elimination across module boundaries.
