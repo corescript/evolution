@@ -326,7 +326,7 @@ We bridge Swift Concurrency to Effect 4's exact interruption contract as follows
 * **`Effect.forkChild`:** Spawns a child Swift `Task` (inheriting the fiber's `TaskExecutor` preference and a snapshot of `Context`), registers the child in `parent.children`, and removes it on completion. When the parent fiber exits, its exit phase switches to uninterruptible mode, interrupts all remaining children, and awaits their completion.
 * **`Effect.forkScoped` / `Effect.fork(in: scope)`:** Registers a finalizer on the target `Scope` that interrupts and awaits the forked fiber when the scope closes.
 * **`Effect.forkDetached`:** Spawns an unsupervised daemon fiber (`Task.detached` with explicit `TaskExecutor` preference and inherited `Context` snapshot).
-* **Fork options (Effect 4):** All `fork*` operations accept `ForkOptions(startsImmediately: Bool = false, interruptibility: ForkInterruptibility = .inherit)` (`.inherit`, `.interruptible`, `.uninterruptible`).
+* **Fork options (Effect 4):** All `fork*` operations accept `ForkOptions(startsImmediately: Bool = false, interruptibility: ForkInterruptibility = .interruptible)` (`.inherit`, `.interruptible`, `.uninterruptible`). As in Effect 4.1.7, a forked fiber is interruptible unless it asks to inherit its parent's interruptibility or to be uninterruptible.
 * **`Effect.all` / `Effect.forEach` / `Effect.race`:**
   * `.sequential` (default `concurrency: 1`): runs sequentially on the current fiber without spawning tasks.
   * `.unbounded` / `.bounded(n)` / `.inherit` (reads `References.CurrentConcurrency`): runs child fibers concurrently using Swift `withTaskGroup` (with slot throttling for `.bounded(n)`), preserving input order for results and immediately interrupting remaining siblings on first failure (`all`/`forEach`) or first winner (`race`).
@@ -813,7 +813,8 @@ public struct Layer<Out, Failure: Error, In>: Sendable { ... }
   * Plus `@Service`-generated `instance.asLayer()` and `ConcreteType.layer(...)` conveniences on service protocols.
 * **Composition:**
   * Vertical wiring: `layer.providing(_ dependency: Layer<DepOut, Never, DepIn>)` and `layer.providing(_ dependency: Layer<DepOut, Failure, DepIn>)` (where `DepOut == In`, plus subset overloads `_ proof: (DepOut) -> In`) -> `Layer<Out, Failure, DepIn>`.
-  * Horizontal merging: `@Layer` (`AppLayer.make(l1, l2, ...)`) and `#mergeLayers(as: (any ProvidesA & ProvidesB).self, l1, l2)` -> 100% compile-time verified `Layer<Out, Failure, In>`.
+  * Horizontal merging: `@Layer` (`AppLayer.make(l1, l2, ...)`) and `#mergeLayers(as: (any ProvidesA & ProvidesB).self, l1, l2)` -> 100% compile-time verified `Layer<Out, Failure, In>`. Every merged layer has the same `Failure` and `In`; `widenFailure()` and `widen(_:)` bring layers to them.
+  * Widening: `layer.widenFailure<E: Error>(to: E.Type = E.self) -> Layer<Out, E, In>` (where `Failure == Never`) and `layer.widen<NewIn>(_ proof: (NewIn) -> In) -> Layer<Out, Failure, NewIn>` (the proof is never called; `{ $0 }` type-checks only when `NewIn` includes `In`, as in `Effect.widen`).
   * `Layer.fresh(_ layer:)` (opts out of `MemoMap` sharing so each use builds a fresh instance).
 * **Error handling & observation:**
   * `catch`, `catchCause`, `orElse`, `orDie`, `retry`, `tap`, `tapCause`, `tapError`.
@@ -1107,7 +1108,7 @@ public func loadCart(id: String) -> Effect<Cart, LoadCartError, any ProvidesCart
   * When `id` is omitted, derives `"<ModuleName>::<TypeName>"` automatically (matching `@EffectFn`'s derived identifier style); an explicit string (`@Service("shop/CartStore")`) pins the exact service ID for cross-language CoreScript parity.
 * **`@Layer`** (`@attached(member, ...)`): Applied to `struct AppLayer: ProvidesA, ProvidesB {}` (coexisting cleanly with `public struct Layer<Out, Failure, In>` in Swift 6.4), synthesizes unforgeable witness storage and a compile-time-checked static `AppLayer.make(_:_:...) -> Layer<AppLayer, E, RIn>` builder.
 * **`#mergeLayers(as: (any ProvidesA & ProvidesB).self, layerA, layerB)`**: Freestanding macro synthesizing a local unforgeable struct for inline horizontal layer merging without declaring a named `@Layer` struct.
-* **`#provideService(CartStore.self, impl, to: effect, remaining: (any ProvidesLogger).self)`** and **`#provide(layer, to: effect, remaining: (any ProvidesLogger).self)`**: Freestanding macros for sound partial service/layer elimination across module boundaries.
+* **`#provideService(CartStore.self, impl, to: effect, remaining: (any ProvidesLogger).self)`** and **`#provide(layer, as: (any ProvidesCartStore).self, to: effect, remaining: (any ProvidesLogger).self)`**: Freestanding macros for sound partial service/layer elimination across module boundaries. `#provide` names the services the layer provides in `as:`; `#provide(layer, to: effect)` provides a layer that covers every requirement.
 
 ---
 
@@ -1172,6 +1173,8 @@ Per Principle 8 (*Project the API, own the implementation*) and Principle 6 (*Be
 | **`Option` / `Result` / `Duration`** | Custom `Option`, `Result`, `Duration` modules. | Uses Swift standard library `Optional<T>`, `Swift.Result<Success, Failure>`, and `Swift.Duration` directly (with extension helpers matching Effect's vocabulary). | Principle 6 (*Be native on every platform*): native Swift standard library types interoperate seamlessly with Swift APIs and SwiftUI. |
 | **Error constraint** | `E` is unconstrained (`unknown`). | `Failure: Error` in `Effect<Success, Failure, Requirements>`; unconstrained `CoreEffect::Box` in `CoreEffect`. | Integrates cleanly with Swift `Error` / `throw` in hand-written Swift while preserving arbitrary JS error values in `CoreEffect`. |
 | **Default scheduler** | Single-threaded JS event loop. | Swift cooperative thread pool by default in `Effect`; single-threaded `CoreEffect::FIFOExecutor` for CoreScript domains and `TestExecutor` for tests. | Principle 6: native Swift apps expect multi-core Swift Concurrency; CoreScript domains opt into exact JS single-threaded FIFO turn order. |
+| **Merging layers of different failure or input types** | `Layer.mergeAll` unions the layers' errors (`E1 \| E2`) and requirements (`R1 \| R2`). | `@Layer` / `#mergeLayers` take one `Failure` and one `In`; a layer is brought to them with `widenFailure()` (from `Never`) and `widen { $0 }` (requirements), at the call site. | Swift has no union types. Generated overloads covering every per-layer failure pattern were measured (2^N overloads) and rejected in favor of two explicit, predictable operations that mirror `Effect.widen`. |
+| **Partial `#provide` names the layer's services** | `Effect.provide(layer)` removes `ROut` from `R` with `Exclude<R, ROut>`. | `#provide(layer, as: (any ProvidesCartStore).self, to: effect, remaining: …)`. | A macro sees only syntax and cannot read which services an arbitrary layer expression provides, and Swift cannot check "requirements ⊆ layer output ∪ remaining" without naming them. The Rust projection lists them the same way. |
 
 ---
 
