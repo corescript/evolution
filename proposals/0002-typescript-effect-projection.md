@@ -82,9 +82,9 @@ Owning `@corescript/std` gives CoreScript full control over:
 
 - **Upstream version:** `effect@4.2.0` and `@effect/vitest@4.2.0`, the release tagged at commit `b16fde22dd9ade441a56c0b05006b171cf3a31a8` (`Effect-TS/effect`). The oracle, the API diff, the conformance suite and the size and speed benchmarks all compare against this one release. An earlier revision pinned commit `ddc5b589c6`, which lies after the `effect@4.1.7` tag but in no release, while the benchmarks compared against the npm 4.1.7 release; pinning a release tag removes that mismatch.
 - **Upstream test inventory for this proposal's covered surface:**
-  - **Runtime test files:** `packages/effect/test/` has 134 root test files. 107 test covered modules and run as they are. 22 test only modules this proposal defers or does not list (the 11 `Tx*` modules, `HttpClient`, `Migrator`, `AtomRef`, `Stdio`, `Glob`, `HashRing`, `IgnoreFile`, `Symbol`, `TextDiff`, `Trie` and `Version`) and do not run. 5 test covered modules but import a deferred family at the top of the file (`Cache` and `Request` import `effect/persistence`; `Metric` and `Tracer` import `effect/http` and `effect/observability`; `StackCapture` imports `effect/reactivity`), so trimmed copies without the cases that use it run instead. The covered surface adds 55 schema test files (`packages/effect/test/schema/**/*.test.ts`, including `representation/`), the 7 `arbitrary/` files, `internal/Uuid.test.ts` (its sibling `Utf8` belongs to `effect/encoding`), 1 testing-module file (`packages/effect/test/testing/`), and the 8 `@effect/vitest` test files.
+  - **Runtime test files:** `packages/effect/test/` has 135 root test files. 107 test covered modules and run as they are. 23 test only modules this proposal defers or does not list (the 11 `Tx*` modules, `HttpClient`, `Migrator`, `AtomRef`, `Stdio`, `TestTerminal`, which tests a double of the deferred `Terminal`, `Glob`, `HashRing`, `IgnoreFile`, `Symbol`, `TextDiff`, `Trie` and `Version`) and do not run. 5 test covered modules but import a deferred family at the top of the file (`Cache` and `Request` import `effect/persistence`; `Metric` and `Tracer` import `effect/http` and `effect/observability`; `StackCapture` imports `effect/reactivity`), so trimmed copies without the cases that use it run instead. The covered surface adds 55 schema test files (`packages/effect/test/schema/**/*.test.ts`, including `representation/`), the 7 `arbitrary/` files, `internal/Uuid.test.ts` (its sibling `Utf8` belongs to `effect/encoding`), 1 testing-module file (`packages/effect/test/testing/`), and the 8 `@effect/vitest` test files.
   - **Type-level test files (`tstyche`):** 71 `.tst.ts` files in the covered directories: 48 root (`packages/effect/typetest/*.tst.ts`), 22 schema (`packages/effect/typetest/schema/*.tst.ts`) and 1 `arbitrary/`. Three root files exercise only deferred or unlisted subpaths (`AiError`, `ChannelSchema`, `MigratedSubpaths`) and do not run.
-  - **Runnable doc examples:** All `import.meta.vitest` examples belonging to covered modules (out of 242 total files across `effect`).
+  - **Runnable doc examples:** All `import.meta.vitest` examples belonging to covered modules (135 source files outside the deferred subpaths carry them, of 341 across `effect@4.2.0`).
 
 ### Semantic intersection across host-native projections (`core-effect-ts`, `core-effect-swift`, `core-effect-rs`)
 
@@ -258,20 +258,20 @@ Measured with the exact Rollup + esbuild + terser (gzip-9 and Brotli-11) pipelin
 
 | Consumer fixture | `effect@4.2.0` gzip | `effect@4.2.0` Brotli | `@corescript/std` target (gzip) | Hard structural invariant |
 | --- | ---: | ---: | ---: | --- |
-| `Option` / `Result` utilities | 3.88 kB | 3.57 kB | ≤ 2.50 kB | 0 bytes of fiber runtime |
-| `Effect.gen` + `map` + `runSync` | 8.28 kB | 7.60 kB | ≤ 6.50 kB | Tree-shakes unused async/concurrency |
-| Async `sleep` + `promise` + `Effect.all` | 12.41 kB | 11.37 kB | ≤ 10.50 kB | Full interruption & structured concurrency |
-| `Stream.range` → `map` → `filter` → `runFold` | 10.58 kB | 9.66 kB | ≤ 9.00 kB | Full chunked backpressure & scope cleanup |
-| Service + `Layer.succeed` + `ManagedRuntime` | 12.00 kB | 11.00 kB | ≤ 10.45 kB (amended from 10.00) | Full `MemoMap` sharing & `dispose` |
-| `Schema.decodeUnknownSync` (interpreted) | 21.68 kB | 19.72 kB | ≤ 10.10 kB (amended from 9.00) | **0 bytes of `FiberImpl` / `Effect` runtime** |
-| `Schema.is` (type guard) | 20.82 kB | 18.98 kB | ≤ 8.90 kB (amended from 7.00) | **0 bytes of `FiberImpl` / `Effect` runtime** |
-| `Schema` AOT (AST-free generated codec) | 23.88 kB | 21.68 kB | **≤ 5.00 kB** (smaller than interpreted) | **0 bytes of `SchemaAST` and `FiberImpl`** |
+| `Option` / `Result` utilities | 3.81 kB | 3.51 kB | ≤ 2.50 kB | 0 bytes of fiber runtime |
+| `Effect.gen` + `map` + `runSync` | 8.41 kB | 7.73 kB | ≤ 6.50 kB | Tree-shakes unused async/concurrency |
+| Async `sleep` + `promise` + `Effect.all` | 12.73 kB | 11.70 kB | ≤ 10.65 kB (amended from 10.50) | Full interruption & structured concurrency |
+| `Stream.range` → `map` → `filter` → `runFold` | 10.76 kB | 9.83 kB | ≤ 9.00 kB | Full chunked backpressure & scope cleanup |
+| Service + `Layer.succeed` + `ManagedRuntime` | 12.29 kB | 11.26 kB | ≤ 10.65 kB (amended from 10.00) | Full `MemoMap` sharing & `dispose` |
+| `Schema.decodeUnknownSync` (interpreted) | 21.02 kB | 19.11 kB | ≤ 10.10 kB (amended from 9.00) | **0 bytes of `FiberImpl` / `Effect` runtime** |
+| `Schema.is` (type guard) | 20.18 kB | 18.41 kB | ≤ 8.90 kB (amended from 7.00) | **0 bytes of `FiberImpl` / `Effect` runtime** |
+| `Schema` AOT (AST-free generated codec) | 23.16 kB | 21.05 kB | **≤ 5.00 kB** (smaller than interpreted) | **0 bytes of `SchemaAST` and `FiberImpl`** |
 
-Three budgets were amended during implementation to the sizes measured after two dedicated passes, because what remains in those bundles is behavior `effect@4.2.0` defines and the oracle checks. For the layer fixture that is `ManagedRuntime.runSync`'s async-effect error path, `toString` formatting of `Exit` and `Cause`, and `MemoMap`. For the two `Schema` fixtures it is the `make` getters every schema carries, `SchemaError`'s yieldability, and `is`'s defect `Cause`. Each could only reach its original target by removing one of those behaviors, so the owner chose to keep upstream behavior.
+The `effect@4.2.0` columns are measured by `core-effect-ts`'s size benchmark with the same pipeline. Four budgets were amended during implementation to measured sizes, because what remains in those bundles is behavior `effect@4.2.0` defines and the oracle checks. For the layer fixture that is `ManagedRuntime.runSync`'s async-effect error path, `toString` formatting of `Exit` and `Cause`, and `MemoMap`; moving to 4.2.0 then added upstream's own runtime growth to it and to the async fixture (the fiber context cache, the Workers-safe async-context resume, the `Effect.all` and `forEach` fast paths, and `Context`'s overlay-preserving merge), which effect grew by as much. For the two `Schema` fixtures it is the `make` getters every schema carries, `SchemaError`'s yieldability, and `is`'s defect `Cause`. Each could only reach its original target by removing one of those behaviors, so the owner chose to keep upstream behavior.
 
 Both gzip-9 and Brotli-11 are tracked in CI (since micro-optimizations can shrink gzip while inflating Brotli).
 
-**Runtime performance gates (serial-repeat fresh-process benchmarks on Node 26 against `effect@4.2.0`):**
+**Runtime performance gates (serial-repeat fresh-process benchmarks on Node 26 against `effect@4.2.0`; each repeat runs both targets in a code layout of its own, and a case's time is the mean over those layouts, because where code lands in memory alone moves a nanosecond-scale case by up to 10%):**
 
 - Core runtime operations (`fork`/`join`, bounded `Queue`, `Pool`, `HashMap`, service + `Layer` request, `Effect.gen` loops): no regression > 5% on any path, targeting parity or improvement.
 - `Schema` AOT valid-input decoding on rotating 256-input nested records: ≥ 10x speedup over interpreted decoding (matching the 11.5x measured headroom), with invalid-input paths explicitly measured and visible (no hidden slowdowns).
@@ -425,7 +425,7 @@ Proposal 0002 cannot move to `active-review` until every gate below passes in CI
    - Strict layer-dependency direction (Layer 0 and Layer 4 sync `Schema` kernel have 0 imports from Layer 1+)
    - 0 public parameters typed `any` (`DEV-007`) and no `any` beyond `effect@4.2.0`'s own declarations; every escape hatch new code adds in `src/internal/**` is annotated with its benchmark justification.
 6. **Bundle size & attribution gate:** Automated Rollup + esbuild + terser measurement checks every fixture's runtime stdout, asserts all gzip-9 and Brotli-11 budgets above, and verifies post-terser sourcemap attribution shows **0 bytes of `FiberImpl`** in sync `Schema` fixtures and **0 bytes of `SchemaAST`** in AST-free AOT fixtures.
-7. **Serial performance gate:** Reproducible fresh-process serial-repeat benchmarks against pinned `effect@4.2.0` on Node 26 meet the regression and AOT speedup gates (both valid and invalid schema paths reported).
+7. **Serial performance gate:** Reproducible fresh-process serial-repeat benchmarks against pinned `effect@4.2.0` on Node 26, averaged over varied code layouts, meet the regression and AOT speedup gates (both valid and invalid schema paths reported).
 8. **Runnable docs & agent guide:** All JSDoc `import.meta.vitest` examples and `LLMS.md` examples type-check and pass under Vitest.
 9. **Three real-consumer smoke apps:** Working, tested example apps in `examples/`—a Vite browser SPA, a Node 26 HTTP server, and a Cloudflare Worker—exercising `Effect.gen`, `Context.Service`, `Layer`, `ManagedRuntime`, `Schema` (interpreted + programmatic AOT), `Stream`, structured concurrency, and `@corescript/vitest`.
 
