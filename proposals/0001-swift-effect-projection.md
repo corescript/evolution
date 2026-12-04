@@ -1074,12 +1074,22 @@ Swift expands nested freestanding expression macros **outer-first** (SE-0382), w
 
 ### 2. Attached `@EffectFn` Body Macro
 
-Leveraging **SE-0415 (`@attached(body)`)**—stable in Swift 6.4 for functions, initializers, and computed properties—`@EffectFn` provides direct parity with Effect 4's `Effect.fn` while eliminating redundant string identifiers:
+Leveraging **SE-0415 (`@attached(body)`)**—stable in Swift 6.4 for functions, initializers, and computed properties—`@EffectFn` provides direct parity with Effect 4's `Effect.fn` and `Effect.fnUntraced` while eliminating redundant string identifiers:
 
 ```swift
 @attached(body)
 public macro EffectFn(_ name: String? = nil)
   = #externalMacro(module: "EffectMacros", type: "EffectFnMacro")
+
+/// `@EffectFn(span: .none)`: the same authoring, with no span (`Effect.fnUntraced`).
+@attached(body)
+public macro EffectFn(span: EffectFnSpan)
+  = #externalMacro(module: "EffectMacros", type: "EffectFnMacro")
+
+public enum EffectFnSpan: Sendable {
+  /// The function's effect runs in no span.
+  case none
+}
 ```
 
 ```swift
@@ -1098,6 +1108,7 @@ public func loadCart(id: String) -> Effect<Cart, LoadCartError, any ProvidesCart
 
 * **Automatic identifier derivation:** When `@EffectFn` is written bare with no argument, `EffectFnMacro` derives the span identifier from the module name (extracted from `#fileID`), any enclosing nominal type names in `context.lexicalContext`, and the function name—e.g., `CartFeature::loadCart` or `CartFeature::CartController.loadCart`—so renaming a function never leaves a stale string behind.
 * **Explicit override:** `@EffectFn("customSpanName")` overrides the derived identifier when matching an exact telemetry span or TypeScript `Effect.fn("loadCart")` name.
+* **Span opt-out:** `@EffectFn(span: .none)` keeps the authoring syntax for hot-path helpers and emits no span, as Effect 4's `Effect.fnUntraced`: the body becomes an unnamed `#effect { … }` (or `#scopedEffect { … }`). It is spelled with a label so it stays distinct from bare `@EffectFn`, whose omitted `nil` name means "derive the span name".
 * `@EffectFn` inspects the function's return type (`Effect` vs. `ScopedEffect`) and rewrites the function body directly into `#effect(<spanName>) { <original body> }` (or `#scopedEffect(<spanName>) { ... }`), where Swift's return-type annotation supplies exact `Success`, `Failure`, and `Requirements`.
 
 ### 3. `@Service`, `@Layer`, `#mergeLayers`, `#provide`, and `#provideService`
