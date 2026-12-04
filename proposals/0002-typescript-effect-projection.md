@@ -14,7 +14,7 @@ supersedes: []
 * **Status:** Returned for Revisions
 * **Repository:** `github:corescript/core-effect-ts` (with shared conformance suite in `github:corescript/core-effect-conformance`)
 * **Targets:** Browsers, Node 26+, Cloudflare Workers (Bun via Node compatibility initially)
-* **Pinned Upstream Specification:** `effect@4.1.7` and `@effect/vitest@4.1.7` (commit `ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`, `Effect-TS/effect`)
+* **Pinned Upstream Specification:** `effect@4.2.0` and `@effect/vitest@4.2.0` (release tag commit `b16fde22dd9ade441a56c0b05006b171cf3a31a8`, `Effect-TS/effect`)
 * **Sibling Projections:**
   * [CS-0001: Swift-First Effect Projection](0001-swift-effect-projection.md) (`github:corescript/core-effect-swift` — `CoreEffect` / `CoreEffectRuntime`)
   * [Rust-First Effect Projection](https://github.com/corescript/core-effect-rs/blob/main/proposals/0001-rust-effect-projection.md) (`github:corescript/core-effect-rs` — `core_effect` / `effect_rt` / `effect_std`, already under active implementation)
@@ -26,11 +26,11 @@ This proposal specifies the TypeScript-first projection of Effect 4, developed i
 
 - **`@corescript/std`** — a host-native JavaScript/TypeScript implementation of Effect 4's core surface: `Effect`, `Cause`, `Exit`, `Fiber`, `Scope`, `Context`, `Layer`, `ManagedRuntime`, `Scheduler`, `Clock`, `Random`, concurrency and coordination primitives, `Schedule`, `Stream` / `Sink` / `Channel` / `Pull`, `Schema` (with a decoupled synchronous kernel and programmatic AST-free AOT codec generation), core pure data structures, and `@corescript/std/testing` (`TestClock`, `TestConsole`, `TestSchema`).
 - **`@corescript/vitest`** — Vitest integration mirroring `@effect/vitest` (`it.effect`, `it.live`, `it.scoped`, `it.scopedLive`, `it.layer`, `it.prop`).
-- **`github:corescript/core-effect-conformance`** — a lightweight, language-neutral cross-runtime conformance suite (verified against pinned `effect@4.1.7`) executed across all three host-native Effect projections—`core-effect-ts` (CS-0002), `core-effect-swift` (CS-0001), and `core-effect-rs` (`github:corescript/core-effect-rs`)—as well as future projections (Kotlin, C#).
+- **`github:corescript/core-effect-conformance`** — a lightweight, language-neutral cross-runtime conformance suite (verified against pinned `effect@4.2.0`) executed across all three host-native Effect projections—`core-effect-ts` (CS-0002), `core-effect-swift` (CS-0001), and `core-effect-rs` (`github:corescript/core-effect-rs`)—as well as future projections (Kotlin, C#).
 
 The projection serves two roles at once:
 
-1. **Immediate TypeScript adoption for web apps and servers.** Developers and agents can write production TypeScript code against `@corescript/std` today across **browsers, Node, and Cloudflare Workers** (with Bun supported via Node compatibility initially), with drop-in API compatibility against upstream `effect@4.1.7` and measurably smaller web bundles.
+1. **Immediate TypeScript adoption for web apps and servers.** Developers and agents can write production TypeScript code against `@corescript/std` today across **browsers, Node, and Cloudflare Workers** (with Bun supported via Node compatibility initially), with drop-in API compatibility against upstream `effect@4.2.0` and measurably smaller web bundles.
 2. **Public API contract and JS-host runtime for CoreScript.** Rather than compiling `@corescript/std`'s own JavaScript implementation to Swift or other native targets, CoreScript adopts **host-native Effect runtime implementations per target language**: `core-effect-ts` for JS/TS, `core-effect-swift` ([CS-0001](0001-swift-effect-projection.md)) for Swift, `core-effect-rs` (`github:corescript/core-effect-rs`, already under active implementation) for Rust, and future host runtimes for Kotlin and C#. Native CoreScript backends read `@corescript/std`'s public TypeScript declarations and compiler intrinsic manifest (`corescript-intrinsics.json`) and emit direct calls to the target's host-native runtime. On JavaScript targets, `@corescript/std` *is* the host-native runtime—so its private internals prioritize **bundle size and JS runtime performance** over cross-compiling themselves to Swift.
 
 HTTP (`@corescript/std/http`, `http-api`, `rpc`), SQL (`@corescript/std/sql`, `@corescript/sql-*`), STM (`Tx*`), platform service packages (`@corescript/platform-*`), build-time bundler plugins (`@corescript/vite/*`), and CoreScript UI (`@corescript/ui*`) are explicitly deferred to follow-up proposals built on this foundation.
@@ -44,11 +44,11 @@ This proposal follows Principles 1–8 of [VISION.md](../VISION.md) and adopts t
 
 ## Motivation
 
-[VISION.md](../VISION.md) commits CoreScript to projecting Effect's API while owning its implementation (Principle 8). Depending directly on the upstream `effect` npm package leaves three problems unsolved, each grounded in direct measurement of `effect@4.1.7` (commit `ddc5b589c6`):
+[VISION.md](../VISION.md) commits CoreScript to projecting Effect's API while owning its implementation (Principle 8). Depending directly on the upstream `effect` npm package leaves three problems unsolved, each grounded in direct measurement of `effect@4.2.0` (commit `ddc5b589c6`):
 
 ### 1. Upstream's web bundle boundaries drag unused runtime machinery
 
-Post-terser sourcemap attribution of `effect@4.1.7` (Rollup 4.68.8 + esbuild 0.28.2 + terser 5.51.4, gzip-9 and Brotli-11, every bundle executed and verified) exposes large, avoidable download weight on the web (Principle 6):
+Post-terser sourcemap attribution of `effect@4.1.7`, measured in the projection study before this proposal moved its pin to 4.2.0 (Rollup 4.68.8 + esbuild 0.28.2 + terser 5.51.4, gzip-9 and Brotli-11, every bundle executed and verified) exposes large, avoidable download weight on the web (Principle 6):
 
 | Upstream fixture (`effect@4.1.7`) | Minified | Gzip-9 | Brotli-11 | Key attribution finding |
 | --- | ---: | ---: | ---: | --- |
@@ -80,7 +80,7 @@ Owning `@corescript/std` gives CoreScript full control over:
 
 ### Pinned upstream oracle
 
-- **Upstream version:** `effect@4.1.7` and `@effect/vitest@4.1.7` at commit `ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050` (`Effect-TS/effect`).
+- **Upstream version:** `effect@4.2.0` and `@effect/vitest@4.2.0`, the release tagged at commit `b16fde22dd9ade441a56c0b05006b171cf3a31a8` (`Effect-TS/effect`). The oracle, the API diff, the conformance suite and the size and speed benchmarks all compare against this one release. An earlier revision pinned commit `ddc5b589c6`, which lies after the `effect@4.1.7` tag but in no release, while the benchmarks compared against the npm 4.1.7 release; pinning a release tag removes that mismatch.
 - **Upstream test inventory for this proposal's covered surface:**
   - **Runtime test files:** `packages/effect/test/` has 134 root test files. 107 test covered modules and run as they are. 22 test only modules this proposal defers or does not list (the 11 `Tx*` modules, `HttpClient`, `Migrator`, `AtomRef`, `Stdio`, `Glob`, `HashRing`, `IgnoreFile`, `Symbol`, `TextDiff`, `Trie` and `Version`) and do not run. 5 test covered modules but import a deferred family at the top of the file (`Cache` and `Request` import `effect/persistence`; `Metric` and `Tracer` import `effect/http` and `effect/observability`; `StackCapture` imports `effect/reactivity`), so trimmed copies without the cases that use it run instead. The covered surface adds 55 schema test files (`packages/effect/test/schema/**/*.test.ts`, including `representation/`), the 7 `arbitrary/` files, `internal/Uuid.test.ts` (its sibling `Utf8` belongs to `effect/encoding`), 1 testing-module file (`packages/effect/test/testing/`), and the 8 `@effect/vitest` test files.
   - **Type-level test files (`tstyche`):** 71 `.tst.ts` files in the covered directories: 48 root (`packages/effect/typetest/*.tst.ts`), 22 schema (`packages/effect/typetest/schema/*.tst.ts`) and 1 `arbitrary/`. Three root files exercise only deferred or unlisted subpaths (`AiError`, `ChannelSchema`, `MigratedSubpaths`) and do not run.
@@ -109,7 +109,7 @@ github:corescript/core-effect-ts
 │   ├── std/            # @corescript/std (published)
 │   └── vitest/         # @corescript/vitest (published)
 ├── tooling/
-│   ├── oracle/         # Upstream effect@4.1.7 runtime, typetest, api-diff, and conformance runner (private)
+│   ├── oracle/         # Upstream effect@4.2.0 runtime, typetest, api-diff, and conformance runner (private)
 │   ├── benchmarks/     # Bundle size (gzip + Brotli + attribution) & serial perf suite (private)
 │   └── docgen/         # Type-checked JSDoc & LLMS.md agent guide generator (private)
 ├── examples/
@@ -129,7 +129,7 @@ github:corescript/core-effect-ts
    - Compiled ESM JavaScript (`dist/esm/*.js`), `.d.ts` declarations, and source maps under standard `types` / `import` / `default` export conditions, with `"sideEffects": false` for aggressive tree-shaking in Rollup, Rolldown, esbuild, and Vite.
    - **`corescript-intrinsics.json`** — the machine-readable compiler contract manifest mapping public `@corescript/std` exports to cross-host intrinsic IDs, recognized nominal class factories, `dual` overload pairs, and `@corescript-js-only` portability tags, consumed by native CoreScript backends targeting `core-effect-swift` (`CoreEffectRuntime`), `core-effect-rs` (`effect_rt`), and future host runtimes (Kotlin, C#).
    - Version-pinned **`LLMS.md`** (and per-topic `ai-docs/`) generated from type-checked runnable examples, teaching CoreScript's preferred portable function spellings (`Context.Service<Shape>("id")`, `Schema.Struct(...)`, `Effect.fn(...)`) while documenting upstream compatibility forms.
-4. **Preserve Effect 4 `TypeId` string brands:** Runtime type-brand constants (`"~effect/Effect"`, `"~effect/Cause"`, `"~effect/Cause/Reason"`, `"~effect/Exit"`, `"~effect/Stream"`, `"~effect/Context/Service"`, etc.) match `effect@4.1.7` verbatim so upstream type tests, `is*` guards, and aliased third-party code interoperate cleanly. Two Effect runtimes must never run side-by-side in one application.
+4. **Preserve Effect 4 `TypeId` string brands:** Runtime type-brand constants (`"~effect/Effect"`, `"~effect/Cause"`, `"~effect/Cause/Reason"`, `"~effect/Exit"`, `"~effect/Stream"`, `"~effect/Context/Service"`, etc.) match `effect@4.2.0` verbatim so upstream type tests, `is*` guards, and aliased third-party code interoperate cleanly. Two Effect runtimes must never run side-by-side in one application.
 
 ### Tier-1 JavaScript runtime targets
 
@@ -169,7 +169,7 @@ The initial scope is organized into six strict dependency layers. Lower layers m
 | `Clock` & `Random` | Live `Clock` (`currentTimeMillis`, `currentTimeNanos`, `sleep`) and `Random` services as `Context.Reference` defaults, initialized lazily (Workers-safe). |
 | `Fiber` & `Supervisor` | Cooperative trampoline fiber interpreter, `FiberId`, `await`, `join`, `interrupt`, `interruptAs`, `children`, `poll`, lazy observer/child allocation, optional `Supervisor` hooks. |
 | `Scope` | `Scope` & `Closeable` with LIFO finalizer execution (`addFinalizer`, `addFinalizerExit`), awaited async cleanup, `fork`, `close`, `extend`, `use`, `provide`. |
-| `Effect` | Full Effect 4.1.7 core combinators: constructors (`succeed`, `fail`, `die`, `sync`, `suspend`, `try`, `tryPromise`, `callback`, `promise`, `gen`, `fn`, `fnUntraced`, `fnUntracedEager`), composition (`map`, `flatMap`, `andThen`, `tap`, `as`, `zip`, `all`, `forEach`, `race`, `raceAll`, `timeout`, `retry`, `repeat`, `schedule`), error handling (`catch`, `catchTag`, `catchTags`, `catchIf`, `catchFilter`, `catchCause`, `catchDefect`, `mapError`, `orElse`, `result`, `option`, `exit`), resources (`acquireRelease`, `acquireUseRelease`, `addFinalizer`, `ensuring`, `onExit`, `onInterrupt`, `scoped`), interruption (`interrupt`, `uninterruptible`, `interruptible`, `uninterruptibleMask`, `disconnect`), concurrency (`forkChild`, `forkDetach`, `forkScoped`, `forkIn`, `yieldNow`, `sleep`), services (`provide`, `provideService`, `provideServiceEffect`, `updateService`), runners (`runSync`, `runSyncExit`, `runPromise`, `runPromiseExit`, `runFork`, `runCallback` with `AbortSignal`). |
+| `Effect` | Full Effect 4.2.0 core combinators: constructors (`succeed`, `fail`, `die`, `sync`, `suspend`, `try`, `tryPromise`, `callback`, `promise`, `gen`, `fn`, `fnUntraced`, `fnUntracedEager`), composition (`map`, `flatMap`, `andThen`, `tap`, `as`, `zip`, `all`, `forEach`, `race`, `raceAll`, `timeout`, `retry`, `repeat`, `schedule`), error handling (`catch`, `catchTag`, `catchTags`, `catchIf`, `catchFilter`, `catchCause`, `catchDefect`, `mapError`, `orElse`, `result`, `option`, `exit`), resources (`acquireRelease`, `acquireUseRelease`, `addFinalizer`, `ensuring`, `onExit`, `onInterrupt`, `scoped`), interruption (`interrupt`, `uninterruptible`, `interruptible`, `uninterruptibleMask`, `disconnect`), concurrency (`forkChild`, `forkDetach`, `forkScoped`, `forkIn`, `yieldNow`, `sleep`), services (`provide`, `provideService`, `provideServiceEffect`, `updateService`), runners (`runSync`, `runSyncExit`, `runPromise`, `runPromiseExit`, `runFork`, `runCallback` with `AbortSignal`). |
 | `Layer` | Composable dependency graphs with `MemoMap` sharing (`succeed`, `sync`, `effect`, `scoped`, `unwrap`, `provide`, `provideMerge`, `merge`, `mergeAll`, `fresh`, `memoize`, `build`, `buildWithMemoMap`, `catch`, `catchCause`, `retry`, `launch`). `Layer.mock` supported on JS, marked `@corescript-js-only`. |
 | `ManagedRuntime` & `Runtime` | Reusable application runtime owning a memoized `Layer` and shared `Scope` (`make`, `runSync`, `runPromise`, `runFork`, `runCallback`, `dispose`, `disposeEffect`). Ideal for per-request Workers and long-lived servers/SPAs. |
 | Observability & config | `References`, `Logger`, `LogLevel`, `Console`, `Config`, `ConfigProvider`, `ErrorReporter`, `Tracer`, `Metric` (core service contracts + lightweight default/noop providers so user code and Effect internals compose without pulling heavy exporters). |
@@ -185,7 +185,7 @@ The initial scope is organized into six strict dependency layers. Lower layers m
 
 #### Layer 3 — Streaming
 
-- `Pull`, `Channel`, `Sink`, `Stream` — full Effect 4.1.7 pull-based chunked streaming with backpressure, scoped resource cleanup, interruption propagation, concurrency combinators (`merge`, `flatMap` with concurrency, `broadcast`, `buffer`), scheduling (`debounce`, `throttle`, `schedule`, `retry`), and Web Streams interop (`Stream.fromReadableStream` / `Stream.toReadableStream`) for immediate Browser and Cloudflare Workers usability.
+- `Pull`, `Channel`, `Sink`, `Stream` — full Effect 4.2.0 pull-based chunked streaming with backpressure, scoped resource cleanup, interruption propagation, concurrency combinators (`merge`, `flatMap` with concurrency, `broadcast`, `buffer`), scheduling (`debounce`, `throttle`, `schedule`, `retry`), and Web Streams interop (`Stream.fromReadableStream` / `Stream.toReadableStream`) for immediate Browser and Cloudflare Workers usability.
 
 #### Layer 4 — Schema (Decoupled Sync Kernel + Effect Adapter + Programmatic AST-Free AOT)
 
@@ -211,7 +211,7 @@ The following module families and packages are **out of scope** for CS-0002 and 
 - **Networking & APIs:** `@corescript/std/http`, `http-api`, `rpc`, `socket`, `net`
 - **Persistence & databases:** `@corescript/std/sql`, `@corescript/sql-*`, `persistence`, `eventlog`
 - **Platform service packages:** `@corescript/platform-browser`, `platform-node`, `platform-bun`, `platform-cloudflare`, `platform-apple` (along with OS-specific `FileSystem`, `Path`, `Terminal`, `Stdio`, `PlatformError`, `process`)
-- **User interfaces & reactivity:** `@corescript/ui`, `ui-dom`, `ui-ssr`, `ui-kit`, `ui-devtools`, `@corescript/std/reactivity` (Atoms)
+- **User interfaces & reactivity:** `@corescript/ui`, `ui-dom`, `ui-ssr`, `ui-kit`, `ui-devtools`, `@corescript/std/reactivity` (Atoms), and `effect@4.2.0`'s unstable `effect/ui` subpaths (`ui`, `ui/html`, `ui/kit`, `ui/testing`, `ui/html/testing`), which a follow-up proposal will consider for CoreScript UI
 - **Distributed & specialized subpaths:** `cluster`, `workflow`, `workers`, `ai`, `chat`, `cli`, `graphql`, `jose`, `protobuf`, `crypto`, `encoding`, `observability`, `devtools`, `@corescript/opentelemetry`
 
 > **Note on immediate server/web apps before HTTP/Platform proposals land:** Developers using `@corescript/std` immediately can wrap standard `fetch`, Cloudflare Workers `export default { fetch }`, Node's `node:http` / Hono / Remix handlers, and browser DOM events directly via `ManagedRuntime.make(AppLayer)`, `Effect.tryPromise`, `Effect.callback`, `Schema.decodeUnknownSync` / `StandardSchema`, and `Stream.fromReadableStream` / `toReadableStream`.
@@ -224,9 +224,9 @@ Because CoreScript uses **host-native Effect runtime implementations per target 
 
 1. **Cross-host intrinsic manifest (`corescript-intrinsics.json`):** Every core runtime API (`Effect`, `Cause`, `Exit`, `Fiber`, `Scope`, `Context`, `Layer`, `ManagedRuntime`, `Scheduler`, `Clock`, `TestClock`, `Ref`, `Deferred`, `Queue`, `PubSub`, `Schedule`, etc.) is mapped in `corescript-intrinsics.json` to a stable cross-host intrinsic ID aligned 1-to-1 with [CS-0001](0001-swift-effect-projection.md)'s `CoreEffectRuntime` (`github:corescript/core-effect-swift`), `core-effect-rs`'s `effect_rt` (`github:corescript/core-effect-rs`), and future host runtimes (Kotlin, C#). Native CoreScript backends bind calls through `@corescript/std`'s `.d.ts` + manifest directly to the host-native runtime without ever compiling `@corescript/std`'s JS implementation.
 2. **Finite recognized nominal factories:** `@corescript/std` supports both CoreScript's preferred portable function spellings (`const CartStore = Context.Service<CartStore>("shop/CartStore")`, `Schema.Struct(...)`) and upstream's class-extension spellings (`Context.Service<Self, Shape>()("id")`, `Schema.TaggedError`, `Schema.Class`, `Schema.TaggedClass`, `Data.TaggedError`, `Data.Error`, `Data.Class`, `Data.TaggedClass`). The exact allowlist is recorded in `corescript-intrinsics.json` so native front ends recognize each declaration statically as a nominal type.
-3. **Compiler-resolvable `dual` signatures:** Public `dual` functions declare explicit data-first and data-last TypeScript overloads and register their overload pairing in `corescript-intrinsics.json`. The few that `effect@4.1.7` declares with a single conditional-type signature instead (such as `Effect.forever`, `Effect.ignore` and `Stream.flatten`) keep that declaration, and the manifest marks them as resolved by signature: the argument's type selects the form. Native CoreScript backends resolve direct calls statically to the matching host-native overload with zero runtime dispatch.
-4. **Honest public types:** No public parameter that receives a caller's value is typed `any`: the parameters `effect@4.1.7` types `any` (bare, or as the element of a rest parameter, such as `Console.log(...args)` and `Console.dir(item, options)`) take `unknown` instead, which accepts every argument (`DEV-007`). Type-level wildcard `any` (type-parameter constraints and defaults, conditional types, and wildcard type arguments such as `Fiber<any, any>`) stays exactly as `effect@4.1.7` declares it, because changing it would change assignability, and the projection adds no `any` beyond upstream's, which the API diff enforces.
-5. **Explicit portability annotations (`@corescript-js-only`):** Public APIs that exist solely for JS-host compatibility with `effect@4.1.7` and have no direct native runtime equivalent (such as `Proxy`-backed `Data.taggedEnum`, `Equal.byReference`, and `Layer.mock`) are tagged `@corescript-js-only` in JSDoc and `corescript-intrinsics.json`. They work seamlessly on JS targets and tree-shake to zero bytes when unused, while CoreScript's checker refuses them in portable shared code targeting native hosts with a concrete rewrite.
+3. **Compiler-resolvable `dual` signatures:** Public `dual` functions declare explicit data-first and data-last TypeScript overloads and register their overload pairing in `corescript-intrinsics.json`. The few that `effect@4.2.0` declares with a single conditional-type signature instead (such as `Effect.forever`, `Effect.ignore` and `Stream.flatten`) keep that declaration, and the manifest marks them as resolved by signature: the argument's type selects the form. Native CoreScript backends resolve direct calls statically to the matching host-native overload with zero runtime dispatch.
+4. **Honest public types:** No public parameter that receives a caller's value is typed `any`: the parameters `effect@4.2.0` types `any` (bare, or as the element of a rest parameter, such as `Console.log(...args)` and `Console.dir(item, options)`) take `unknown` instead, which accepts every argument (`DEV-007`). Type-level wildcard `any` (type-parameter constraints and defaults, conditional types, and wildcard type arguments such as `Fiber<any, any>`) stays exactly as `effect@4.2.0` declares it, because changing it would change assignability, and the projection adds no `any` beyond upstream's, which the API diff enforces.
+5. **Explicit portability annotations (`@corescript-js-only`):** Public APIs that exist solely for JS-host compatibility with `effect@4.2.0` and have no direct native runtime equivalent (such as `Proxy`-backed `Data.taggedEnum`, `Equal.byReference`, and `Layer.mock`) are tagged `@corescript-js-only` in JSDoc and `corescript-intrinsics.json`. They work seamlessly on JS targets and tree-shake to zero bytes when unused, while CoreScript's checker refuses them in portable shared code targeting native hosts with a concrete rewrite.
 
 ### Part B — Private JS Implementation Policy (Size & Performance First, Clean Style by Default)
 
@@ -240,7 +240,7 @@ Because CoreScript uses **host-native Effect runtime implementations per target 
    - An `arguments`-based fast path inside `Function.dual` or `pipe` if rest-parameter array allocation regresses hot-path throughput.
    - Localized internal casts inside the fiber trampoline / interpreter loop behind sound, `tstyche`-verified public signatures.
 
-   Code ported from `effect@4.1.7` keeps upstream's techniques where they are (its `Object.create` prototypes, the `arguments`-based `dual` fast paths, `Object.setPrototypeOf`, the `Proxy`-backed PORT APIs), held by upstream's runtime and `tstyche` tests and by this proposal's size and performance gates. New code follows the default style, and every escape hatch it adds must be isolated inside `src/internal/**`, annotated with a short benchmark rationale, and covered by upstream runtime + `tstyche` tests.
+   Code ported from `effect@4.2.0` keeps upstream's techniques where they are (its `Object.create` prototypes, the `arguments`-based `dual` fast paths, `Object.setPrototypeOf`, the `Proxy`-backed PORT APIs), held by upstream's runtime and `tstyche` tests and by this proposal's size and performance gates. New code follows the default style, and every escape hatch it adds must be isolated inside `src/internal/**`, annotated with a short benchmark rationale, and covered by upstream runtime + `tstyche` tests.
 
 ## Bundle Size and Performance Design
 
@@ -256,7 +256,7 @@ Because CoreScript uses **host-native Effect runtime implementations per target 
 
 Measured with the exact Rollup + esbuild + terser (gzip-9 and Brotli-11) pipeline established in the projection study, executing every bundled fixture and checking its stdout:
 
-| Consumer fixture | `effect@4.1.7` gzip | `effect@4.1.7` Brotli | `@corescript/std` target (gzip) | Hard structural invariant |
+| Consumer fixture | `effect@4.2.0` gzip | `effect@4.2.0` Brotli | `@corescript/std` target (gzip) | Hard structural invariant |
 | --- | ---: | ---: | ---: | --- |
 | `Option` / `Result` utilities | 3.88 kB | 3.57 kB | ≤ 2.50 kB | 0 bytes of fiber runtime |
 | `Effect.gen` + `map` + `runSync` | 8.28 kB | 7.60 kB | ≤ 6.50 kB | Tree-shakes unused async/concurrency |
@@ -267,28 +267,28 @@ Measured with the exact Rollup + esbuild + terser (gzip-9 and Brotli-11) pipelin
 | `Schema.is` (type guard) | 20.82 kB | 18.98 kB | ≤ 8.90 kB (amended from 7.00) | **0 bytes of `FiberImpl` / `Effect` runtime** |
 | `Schema` AOT (AST-free generated codec) | 23.88 kB | 21.68 kB | **≤ 5.00 kB** (smaller than interpreted) | **0 bytes of `SchemaAST` and `FiberImpl`** |
 
-Three budgets were amended during implementation to the sizes measured after two dedicated passes, because what remains in those bundles is behavior `effect@4.1.7` defines and the oracle checks. For the layer fixture that is `ManagedRuntime.runSync`'s async-effect error path, `toString` formatting of `Exit` and `Cause`, and `MemoMap`. For the two `Schema` fixtures it is the `make` getters every schema carries, `SchemaError`'s yieldability, and `is`'s defect `Cause`. Each could only reach its original target by removing one of those behaviors, so the owner chose to keep upstream behavior.
+Three budgets were amended during implementation to the sizes measured after two dedicated passes, because what remains in those bundles is behavior `effect@4.2.0` defines and the oracle checks. For the layer fixture that is `ManagedRuntime.runSync`'s async-effect error path, `toString` formatting of `Exit` and `Cause`, and `MemoMap`. For the two `Schema` fixtures it is the `make` getters every schema carries, `SchemaError`'s yieldability, and `is`'s defect `Cause`. Each could only reach its original target by removing one of those behaviors, so the owner chose to keep upstream behavior.
 
 Both gzip-9 and Brotli-11 are tracked in CI (since micro-optimizations can shrink gzip while inflating Brotli).
 
-**Runtime performance gates (serial-repeat fresh-process benchmarks on Node 26 against `effect@4.1.7`):**
+**Runtime performance gates (serial-repeat fresh-process benchmarks on Node 26 against `effect@4.2.0`):**
 
 - Core runtime operations (`fork`/`join`, bounded `Queue`, `Pool`, `HashMap`, service + `Layer` request, `Effect.gen` loops): no regression > 5% on any path, targeting parity or improvement.
 - `Schema` AOT valid-input decoding on rotating 256-input nested records: ≥ 10x speedup over interpreted decoding (matching the 11.5x measured headroom), with invalid-input paths explicitly measured and visible (no hidden slowdowns).
 
 ## Upstream Compatibility, Portability, and Deviation Ledger
 
-Compatibility with pinned `effect@4.1.7` (`ddc5b589c6`) is the default for every covered module on JavaScript targets. Intentional deviations and native-portability boundaries are tracked in two explicit ledgers:
+Compatibility with pinned `effect@4.2.0` (`b16fde22dd`) is the default for every covered module on JavaScript targets. Intentional deviations and native-portability boundaries are tracked in two explicit ledgers:
 
 ### Omitted on all targets
 
-| ID | Upstream API (`effect@4.1.7`) | Reason | Replacement |
+| ID | Upstream API (`effect@4.2.0`) | Reason | Replacement |
 | --- | --- | --- | --- |
 | `DEV-001` | `effect/schema/SchemaJITCompiler` (`enable`) | Uses `new Function` runtime codegen, which fails on Cloudflare Workers without `unsafe-eval`, strict browser CSP, and all native targets. | `@corescript/std/schema` `SchemaAOTCompiler` (programmatic AST-free codec generation). |
 
 ### Changed on all targets
 
-| ID | Upstream behavior (`effect@4.1.7`) | Reason | What code observes instead |
+| ID | Upstream behavior (`effect@4.2.0`) | Reason | What code observes instead |
 | --- | --- | --- | --- |
 | `DEV-002` | The `Equal` and `Hash` protocol methods on `Option`, `Result`, `Exit`, `Cause`, `Context`, `Duration` and the `Interrupt` reason import `Equal` and `Hash` to compare and hash nested values. | Those prototypes pinned 4.7 kB of minified structural equality and hashing into every bundle that creates such a value, even one that never compares or hashes. `Equal` and `Hash` now install their implementations into the protocol methods when they load, and every caller of the methods (`Equal.equals`, `Hash.hash`, `HashMap`, `HashSet`, `Data`, the runtime) loads them first. | Identical results wherever `Equal` or `Hash` is loaded. Calling a method by its key (`value["~effect/Equal"](other)`) in a program that never loads `Equal` throws an error naming the module, instead of answering. |
 | `DEV-003` | Modules generated by `SchemaAOTCompiler.compile` and `SchemaAOTCompiler/Build` import `effect/schema/SchemaCompiler/runtime` and `effect/SchemaAST`. | A consumer of `@corescript/std` has no `effect` package, so those specifiers do not resolve without a bundler alias. | Generated modules import `@corescript/std/schema/SchemaCompiler/runtime` and `@corescript/std/SchemaAST`. The two upstream assertions on the generated text (`SchemaAOTCompiler.test.ts`, `SchemaAOTCompilerBuild.test.ts`) expect these specifiers instead. |
@@ -298,19 +298,19 @@ Compatibility with pinned `effect@4.1.7` (`ddc5b589c6`) is the default for every
 
 ### Changed on hosts without `setImmediate` and `scheduler.postTask`
 
-| ID | Upstream behavior (`effect@4.1.7`) | Reason | What code observes instead |
+| ID | Upstream behavior (`effect@4.2.0`) | Reason | What code observes instead |
 | --- | --- | --- | --- |
 | `DEV-008` | The default scheduler yields with `setImmediate`, else `scheduler.postTask`, else `setTimeout(f, 0)`. | Hosts clamp nested `setTimeout(f, 0)` to 4 ms, so where neither of the first two exists (Safari, for one) a yielding fiber runs at most about 250 times a second; the browser row of Tier-1 runtimes requires `MessageChannel` yielding. | Where neither exists but `MessageChannel` does, the scheduler yields through one `MessageChannel` it creates on first use, never at import; `setTimeout(f, 0)` stays the last fallback. Hosts with `setImmediate` or `scheduler.postTask` keep upstream's behavior. |
 
 ### Changed on hosts without `node:assert`
 
-| ID | Upstream behavior (`effect@4.1.7`) | Reason | What code observes instead |
+| ID | Upstream behavior (`effect@4.2.0`) | Reason | What code observes instead |
 | --- | --- | --- | --- |
 | `DEV-005` | `TestSchema` (`effect/testing`) and `@effect/vitest`'s `assert` helpers import `node:assert`, so they throw `node:assert`'s `AssertionError` with Node's message text, and do not load on a host without `node:assert`. | CS-0002 runs the testing modules on browsers and `workerd`, and `@corescript/std` imports no `node:*` module. | On Node, and wherever `process.getBuiltinModule("node:assert")` exists, identical. Elsewhere `TestSchema` throws the projection's own error named `AssertionError` with the same fields, and `@corescript/vitest` asserts through Vitest's `chai` assert, whose message text differs (`expected { a: 1 } to deeply equal { a: 2 }`). The 9 upstream tests that check the class or Node's message text are skipped in the Chromium run under this entry. |
 
 ### Supported on JS targets, marked `@corescript-js-only` for native portability
 
-These APIs remain available in `@corescript/std` on JavaScript targets (so existing `effect@4.1.7` code and upstream tests work as a drop-in alias, and tree-shake to zero bytes when unused), but are annotated `@corescript-js-only` in `corescript-intrinsics.json` and refused by CoreScript's checker when compiling portable shared code for native targets (`core-effect-swift`, `core-effect-rs`, and future Kotlin/C# hosts):
+These APIs remain available in `@corescript/std` on JavaScript targets (so existing `effect@4.2.0` code and upstream tests work as a drop-in alias, and tree-shake to zero bytes when unused), but are annotated `@corescript-js-only` in `corescript-intrinsics.json` and refused by CoreScript's checker when compiling portable shared code for native targets (`core-effect-swift`, `core-effect-rs`, and future Kotlin/C# hosts):
 
 | ID | API | Why JS-only | Portable CoreScript rewrite (taught in `LLMS.md`) |
 | --- | --- | --- | --- |
@@ -328,7 +328,7 @@ Because `core-effect-ts` (`CS-0002`), `core-effect-swift` (`CS-0001`), `core-eff
 
 ### Design principles
 
-1. **Oracle-verified against `effect@4.1.7` first:** `core-effect-conformance` includes a small Node reference runner that executes every scenario against pinned upstream `effect@4.1.7` (`ddc5b589c6`). No scenario can merge into `core-effect-conformance` unless upstream `effect@4.1.7` passes it—preventing the conformance suite itself from drifting from the specification.
+1. **Oracle-verified against `effect@4.2.0` first:** `core-effect-conformance` includes a small Node reference runner that executes every scenario against pinned upstream `effect@4.2.0` (`b16fde22dd`). No scenario can merge into `core-effect-conformance` unless upstream `effect@4.2.0` passes it—preventing the conformance suite itself from drifting from the specification.
 2. **Closed declarative AST, not a scripting language:** Rather than inventing a general-purpose DSL, runtime scenarios use a compact, schema-validated JSON AST (~30 opcodes) mapped directly onto each host runtime's own APIs by a thin ~300–500 LOC adapter per language.
 3. **Capability-tagged suites:** Every fixture declares a `capabilities` array (e.g., `["core", "scope", "interruption"]`, `["concurrency", "test-clock"]`, `["schema"]`). Each host runtime runs 100% of fixtures whose capabilities match its implemented surface, with zero per-test weakening.
 
@@ -352,7 +352,7 @@ github:corescript/core-effect-conformance
 │   ├── duration.json           # Parsing, arithmetic, comparison, edge cases
 │   ├── datetime.json           # ISO/millis parsing, formatting, zoned math
 │   └── schema-json.json        # JSON decode/encode, excess-property stripping, union matching, issue paths
-└── oracle-effect-4/            # Reference runner verifying every fixture against pinned effect@4.1.7
+└── oracle-effect-4/            # Reference runner verifying every fixture against pinned effect@4.2.0
 ```
 
 ### Suite A opcode set and fixture example
@@ -410,22 +410,22 @@ Example fixture (`scenarios/scope/lifo-finalizers-on-interrupt.json`):
 
 Proposal 0002 cannot move to `active-review` until every gate below passes in CI with zero weakened assertions:
 
-1. **Upstream runtime oracle (3 runtimes):** Run every covered upstream `effect@4.1.7` runtime test file listed under [Pinned upstream oracle](#pinned-upstream-oracle), plus the `@effect/vitest` tests, against `@corescript/std` via module alias (`"effect"` → `"@corescript/std"`):
+1. **Upstream runtime oracle (3 runtimes):** Run every covered upstream `effect@4.2.0` runtime test file listed under [Pinned upstream oracle](#pinned-upstream-oracle), plus the `@effect/vitest` tests, against `@corescript/std` via module alias (`"effect"` → `"@corescript/std"`):
    - **Node 26:** 100% pass. The only upstream tests that do not run are those named in `core-effect-ts`'s oracle manifest, each with the deferral it exercises or its ledger ID: `DEV-001` excludes the 4 `SchemaJITCompiler*` test files and skips, by name, the cases in other schema compiler test files that enable the JIT compiler; cases in covered files that use a deferred module (such as `Effect.tx` with `TxRef`) are skipped by name, citing the deferral.
    - **Cloudflare Workers (`workerd` via `@cloudflare/vitest-plugin`, the renamed successor of `@cloudflare/vitest-pool-workers`, which supports Vitest 5):** Full core, concurrency, stream, and schema suites pass with zero global-scope I/O errors and zero dangling handles; a Worker that imports every public module at top level serves a request with and without Node compatibility.
    - **Browser (headless Chromium via Vitest browser mode):** Full core, concurrency, stream, and schema suites pass, including cooperative yielding checks.
-   - **On both,** the only tests that do not run are those the Node run skips, those that use a facility the host lacks (`node:*` modules, Node-only globals, `vi.resetModules`, `vi.stubEnv`), which a static reader lists in `core-effect-ts`'s committed exclusion files, those that assert Node's or V8's own behavior (stack text, `setImmediate`), each skipped by name with the evidence that it fails on `effect@4.1.7` on that host too, and in Chromium the cases under `DEV-005`.
-2. **Shared cross-runtime conformance oracle:** 100% of applicable `github:corescript/core-effect-conformance` scenarios and vectors pass on Node 26, Chromium, and `workerd` (verified against the same pinned commit SHA validated on `effect@4.1.7`).
+   - **On both,** the only tests that do not run are those the Node run skips, those that use a facility the host lacks (`node:*` modules, Node-only globals, `vi.resetModules`, `vi.stubEnv`), which a static reader lists in `core-effect-ts`'s committed exclusion files, those that assert Node's or V8's own behavior (stack text, `setImmediate`), each skipped by name with the evidence that it fails on `effect@4.2.0` on that host too, and in Chromium the cases under `DEV-005`.
+2. **Shared cross-runtime conformance oracle:** 100% of applicable `github:corescript/core-effect-conformance` scenarios and vectors pass on Node 26, Chromium, and `workerd` (verified against the same pinned commit SHA validated on `effect@4.2.0`).
 3. **Upstream type-level oracle (`tstyche`):** All 68 covered `.tst.ts` files (45 root, 21 schema and 1 `arbitrary/`, plus a trimmed copy of `schema/SchemaCompiler.tst.ts` without its `SchemaJITCompiler` case under `DEV-001`) pass under TypeScript's strict checker against `@corescript/std` via module alias.
-4. **API surface diff & compiler manifest check:** Automated export & signature comparison against pinned `effect@4.1.7` reports zero unledgered missing exports or incompatible signatures across all covered modules, and validates `corescript-intrinsics.json` completeness (every core primitive mapped, every `PORT-*` API tagged `@corescript-js-only`).
+4. **API surface diff & compiler manifest check:** Automated export & signature comparison against pinned `effect@4.2.0` reports zero unledgered missing exports or incompatible signatures across all covered modules, and validates `corescript-intrinsics.json` completeness (every core primitive mapped, every `PORT-*` API tagged `@corescript-js-only`).
 5. **Host-neutrality, layer-boundary, and hygiene gate:** Strict `tsconfig` + Oxlint passes with 0 errors across `packages/std/src/**` verifying:
    - 0 `eval` / `new Function` / `with`
    - 0 `node:*` imports
    - `"sideEffects": false`
    - Strict layer-dependency direction (Layer 0 and Layer 4 sync `Schema` kernel have 0 imports from Layer 1+)
-   - 0 public parameters typed `any` (`DEV-007`) and no `any` beyond `effect@4.1.7`'s own declarations; every escape hatch new code adds in `src/internal/**` is annotated with its benchmark justification.
+   - 0 public parameters typed `any` (`DEV-007`) and no `any` beyond `effect@4.2.0`'s own declarations; every escape hatch new code adds in `src/internal/**` is annotated with its benchmark justification.
 6. **Bundle size & attribution gate:** Automated Rollup + esbuild + terser measurement checks every fixture's runtime stdout, asserts all gzip-9 and Brotli-11 budgets above, and verifies post-terser sourcemap attribution shows **0 bytes of `FiberImpl`** in sync `Schema` fixtures and **0 bytes of `SchemaAST`** in AST-free AOT fixtures.
-7. **Serial performance gate:** Reproducible fresh-process serial-repeat benchmarks against pinned `effect@4.1.7` on Node 26 meet the regression and AOT speedup gates (both valid and invalid schema paths reported).
+7. **Serial performance gate:** Reproducible fresh-process serial-repeat benchmarks against pinned `effect@4.2.0` on Node 26 meet the regression and AOT speedup gates (both valid and invalid schema paths reported).
 8. **Runnable docs & agent guide:** All JSDoc `import.meta.vitest` examples and `LLMS.md` examples type-check and pass under Vitest.
 9. **Three real-consumer smoke apps:** Working, tested example apps in `examples/`—a Vite browser SPA, a Node 26 HTTP server, and a Cloudflare Worker—exercising `Effect.gen`, `Context.Service`, `Layer`, `ManagedRuntime`, `Schema` (interpreted + programmatic AOT), `Stream`, structured concurrency, and `@corescript/vitest`.
 
@@ -433,7 +433,7 @@ Proposal 0002 cannot move to `active-review` until every gate below passes in CI
 
 The implementing agent executes across seven verifiable milestones:
 
-1. **Milestone 1 — Repos, tooling, and oracles:** Bootstrap `github:corescript/core-effect-ts` (pnpm, Knope, strict `tsconfig`, Oxlint ruleset) and `github:corescript/core-effect-conformance` (initial scenario/vector schemas + `effect@4.1.7` oracle verifier). Wire up `tooling/oracle` (Vitest across Node + Chromium + `workerd`, `tstyche`, API diff, conformance runner) and `tooling/benchmarks` (gzip/Brotli attribution and serial perf).
+1. **Milestone 1 — Repos, tooling, and oracles:** Bootstrap `github:corescript/core-effect-ts` (pnpm, Knope, strict `tsconfig`, Oxlint ruleset) and `github:corescript/core-effect-conformance` (initial scenario/vector schemas + `effect@4.2.0` oracle verifier). Wire up `tooling/oracle` (Vitest across Node + Chromium + `workerd`, `tstyche`, API diff, conformance runner) and `tooling/benchmarks` (gzip/Brotli attribution and serial perf).
 2. **Milestone 2 — Layer 0 (Pure foundations):** Implement `Function` (`dual`/`pipe`/`flow`), `Pipeable`, `Types`, `HKT`, `Predicate`, `Order`, `Equivalence`, `Equal`, `Hash`, `Inspectable`, `Formatter`, `Option`, `Result`, `Data`, `Match`, primitives, collections (`Chunk`, `HashMap`, `HashSet`, `Mutable*`), `Duration`, and `DateTime`. Pass upstream Layer 0 runtime + type tests and hit the `option-result` bundle budget.
 3. **Milestone 3 — Layer 1 (Fiber runtime, Context, Scope, Layer, ManagedRuntime):** Implement `Cause`, `Exit`, `Effectable`, `Context`, `Scheduler` (Browser/Node/Workers-safe lazy init), `Clock`, `Random`, `Fiber` trampoline, `Scope`, `Effect`, `Layer` (`MemoMap`), `ManagedRuntime`, and core `Config`/`Logger`/`Console`/`Tracer`/`Metric` contracts. Pass upstream Layer 1 runtime + type tests, core conformance scenarios, and hit `core-sync`, `core-async`, and `layer-managed-runtime` bundle budgets.
 4. **Milestone 4 — Layer 2 & Layer 5 (Concurrency, Scheduling, Caching, Testing):** Implement `Ref`, `SynchronizedRef`, `SubscriptionRef`, `ScopedRef`, `Deferred`, `Latch`, `Semaphore`, `PartitionedSemaphore`, `Queue`, `PubSub`, `Take`, `FiberSet`, `FiberMap`, `FiberHandle`, `Schedule`, `Cron`, `ExecutionPlan`, `Pool`, `Resource`, `Cache`, `ScopedCache`, `RcRef`, `RcMap`, `LayerMap`, `LayerRef`, `Request`, `RequestResolver`, `@corescript/std/testing` (`TestClock`, `TestConsole`, `TestSchema`), and `@corescript/vitest`. Pass concurrency/test-clock/schedule conformance scenarios.
@@ -445,7 +445,7 @@ The implementing agent executes across seven verifiable milestones:
 
 ### Re-exporting upstream `effect` with build-time patches
 
-Wrapping `effect@4.1.7` avoids reimplementing the runtime, but directly violates [VISION.md](../VISION.md)'s non-goal ("Neither is the `effect` package at run time"): it cannot decouple synchronous `Schema` decoding from the 19.5 kB fiber runtime without forking `SchemaAST`, cannot make AOT codecs AST-free and smaller than interpreted, and leaves CoreScript's compiler intrinsic contract dependent on upstream's internal layout.
+Wrapping `effect@4.2.0` avoids reimplementing the runtime, but directly violates [VISION.md](../VISION.md)'s non-goal ("Neither is the `effect` package at run time"): it cannot decouple synchronous `Schema` decoding from the 19.5 kB fiber runtime without forking `SchemaAST`, cannot make AOT codecs AST-free and smaller than interpreted, and leaves CoreScript's compiler intrinsic contract dependent on upstream's internal layout.
 
 ### Enforcing strict CoreScript subset purity inside `@corescript/std`'s private JS internals
 
@@ -465,6 +465,6 @@ All open questions raised during initial review of PR #6 have been resolved:
 
 1. **Host-native runtime strategy & JS internal policy:** Native targets bind to host-native Effect runtimes (`core-effect-swift`, `core-effect-rs`, and future Kotlin/C# runtimes) through `@corescript/std`'s public API + `corescript-intrinsics.json` rather than compiling `@corescript/std`'s JS internals. Avoiding restricted subset constructs inside `src/internal/**` remains the default style on principle, but bundle size and JS runtime performance take precedence via measured internal escape hatches.
 2. **STM (`Tx*` modules):** Deferred to a follow-up proposal.
-3. **Proxy-based upstream conveniences (`Data.taggedEnum`, `Equal.byReference`, `Layer.mock`):** Kept working on JS targets for drop-in `effect@4.1.7` parity (tree-shaken to 0 bytes when unused) and marked `@corescript-js-only` (`PORT-001`–`PORT-003`) in the compiler contract so portable shared code targeting native hosts gets static refusals and rewrites; `LLMS.md` teaches the portable idioms by default. `SchemaJITCompiler` (`new Function`) remains omitted everywhere (`DEV-001`).
+3. **Proxy-based upstream conveniences (`Data.taggedEnum`, `Equal.byReference`, `Layer.mock`):** Kept working on JS targets for drop-in `effect@4.2.0` parity (tree-shaken to 0 bytes when unused) and marked `@corescript-js-only` (`PORT-001`–`PORT-003`) in the compiler contract so portable shared code targeting native hosts gets static refusals and rewrites; `LLMS.md` teaches the portable idioms by default. `SchemaJITCompiler` (`new Function`) remains omitted everywhere (`DEV-001`).
 4. **AST-free `Schema` AOT delivery:** Scoped to the programmatic `SchemaAOTCompiler` API in CS-0002; build-time bundler plugins (`@corescript/vite/*`) are deferred to a future proposal.
-5. **Shared cross-runtime conformance testing:** Specified via `github:corescript/core-effect-conformance` (declarative JSON runtime scenarios + data/schema vectors verified against pinned `effect@4.1.7` and executed across `core-effect-ts`, `core-effect-swift`, and `core-effect-rs`, plus future Kotlin/C# runtimes).
+5. **Shared cross-runtime conformance testing:** Specified via `github:corescript/core-effect-conformance` (declarative JSON runtime scenarios + data/schema vectors verified against pinned `effect@4.2.0` and executed across `core-effect-ts`, `core-effect-swift`, and `core-effect-rs`, plus future Kotlin/C# runtimes).
