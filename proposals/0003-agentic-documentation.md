@@ -3,7 +3,7 @@ id: proposal.0003
 title: Agentic Documentation Pattern for CoreScript Libraries
 authors: [Mark Malstrom]
 status: draft
-pull-request: ""
+pull-request: "https://github.com/corescript/evolution/pull/8"
 supersedes: []
 ---
 
