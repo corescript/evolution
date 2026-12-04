@@ -2,7 +2,7 @@
 id: proposal.0002
 title: TypeScript-First Effect Projection (@corescript/std and @corescript/vitest)
 authors: [Mark Malstrom]
-status: returned-for-revisions
+status: active-review
 pull-request: https://github.com/corescript/evolution/pull/6
 supersedes: []
 ---
@@ -11,7 +11,7 @@ supersedes: []
 
 * **Proposal:** CS-0002 (`proposal.0002`)
 * **Author(s):** Mark Malstrom
-* **Status:** Returned for Revisions
+* **Status:** Active Review
 * **Repository:** `github:corescript/core-effect-ts` (with shared conformance suite in `github:corescript/core-effect-conformance`)
 * **Targets:** Browsers, Node 26+, Cloudflare Workers (Bun via Node compatibility initially)
 * **Pinned Upstream Specification:** `effect@4.2.0` and `@effect/vitest@4.2.0` (release tag commit `b16fde22dd9ade441a56c0b05006b171cf3a31a8`, `Effect-TS/effect`)
