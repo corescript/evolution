@@ -2,7 +2,7 @@
 id: proposal.0001
 title: Swift-First Effect Projection
 authors: [Mark Malstrom]
-status: awaiting-implementation
+status: active-review
 pull-request: "https://github.com/corescript/evolution/pull/5"
 supersedes: []
 ---
@@ -11,14 +11,14 @@ supersedes: []
 
 * **Proposal:** CS-0001 (`proposal.0001`)
 * **Author(s):** Mark Malstrom
-* **Status:** Awaiting Implementation
+* **Status:** Active Review
 * **Repository:** `github:corescript/core-effect-swift`
 * **Target:** Swift 6.4+ (`swift-tools-version: 6.4`; macOS, iOS, tvOS, visionOS, watchOS, Linux)
 * **Pinned Upstream Specification:** `effect@4.1.7` (commit `ddc5b589c6cb1e77b9e0ea6deaf8b9279b2d7050`, `Effect-TS/effect`)
 * **Companion & Sibling Projections:**
   * [Proposal 0002: TypeScript-First Effect Projection](0002-typescript-effect-projection.md) (`github:corescript/core-effect-ts`) — JS/TS runtime and CoreScript `@corescript/std` contract.
   * [Rust-First Effect Projection](https://github.com/corescript/core-effect-rs/blob/main/proposals/0001-rust-effect-projection.md) (`github:corescript/core-effect-rs`) — Rust 2024 / Tokio projection (`core_effect` facade over `effect_rt`, `effect_std`, `effect_macros`, `effect_testing`), governed independently in its own repository because CoreScript does not currently plan to target Rust.
-* **Implementation:** Pending
+* **Implementation:** [corescript/core-effect-swift#1](https://github.com/corescript/core-effect-swift/pull/1)
 
 ## Introduction
 
